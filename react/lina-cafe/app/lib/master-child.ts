@@ -37,18 +37,56 @@ import {
 // One form input. `display` columns also render in the thead, the query
 // filter row and the data cells; fields without it are form-only (the
 // id-code + FK columns webc's write handlers require).
+//
+// Composite columns (webc MD_STACK / MD_AVATAR / MD_ACTIVITY): a field
+// with `sub` renders ONE thead <th> (its label), one stacked data cell
+// and ONE query box — the sub fields carry the SQL columns (SELECT
+// flattens them, exactly like build_column_list). Composite name = the
+// label (webc leaves name NULL → the q-box key falls back to label).
 export type MdField = {
   name: string;
   label: string;
   display?: boolean;
   num?: boolean; // input type=number step=any (COL_TYPE_NUM)
+  date?: boolean; // input type=date (webc COL_TYPE_DATE: never required)
+  img?: boolean; // COL_TYPE_IMG — file input + ImageUpload wrapper
   required?: boolean; // HTML required (webc: !nullable && type != DATE)
+  computed?: boolean; // display-only (activity stack): no form input
+  hidden?: boolean; // never a query box (md_col_queryable = !hidden)
+  sql?: string; // read_sql expression — SELECT `(<sql>) AS <name>`,
+  // raw expression in WHERE/CAST search (webc md_col_sql)
+  choices?: string[]; // MD_CHOICE — <select> over literal values
+  inputSelect?: boolean; // MD_INPUT_SELECT — <input list> + <datalist>
+  style?: "stack" | "avatar" | "activity"; // composite cell renderer
+  sub?: MdField[]; // composite sub columns (stacked cell + form inputs)
   fk?: {
     optionsSql: string; // ?-bound (or parameterless) id, label pairs
     table: string; // label fallback lookup: SELECT <labelCol> FROM table
     labelCol: string;
+    cascade?: boolean; // fk_cascade: no query-row <select>, no None opt
   };
 };
+
+// All leaf fields in (sub) order, deduped by name — the SELECT list and
+// the row-data map (composites contribute their sub columns flattened).
+export function mdLeafFields(fields: MdField[]): MdField[] {
+  const out: MdField[] = [];
+  const seen = new Set<string>();
+  for (const f of fields) {
+    if (f.sub && f.sub.length > 0) {
+      for (const s of mdLeafFields(f.sub)) {
+        if (!seen.has(s.name)) {
+          seen.add(s.name);
+          out.push(s);
+        }
+      }
+    } else if (!seen.has(f.name)) {
+      seen.add(f.name);
+      out.push(f);
+    }
+  }
+  return out;
+}
 
 export type MdChild = {
   table: string;
@@ -79,6 +117,14 @@ export type MdWrite = {
   optional: string[]; // body -> query -> "" (bound only if the SQL lists them)
   cols: string[]; // INSERT / UPDATE bind order (webc's SQL order)
   numKeys: string[]; // INSERT only: "" -> 0 (webc pos_util.h sql_num)
+  // INSERT only: "" -> NULL (webc sql_fgsv; e.g. shifts closing_cash).
+  insertNull?: string[];
+  // INSERT only: "" -> literal (webc's insert-time default, e.g. a shift
+  // status of "" stores "OPEN"; an UPDATE keeps the stored value).
+  defaults?: Record<string, string>;
+  // UPDATE SET list when it differs from the INSERT cols (orders never
+  // rewrites shift_id / delivery_fee / order_metadata).
+  updateCols?: string[];
   softDelete: boolean; // /delete + /restore routes exist
 };
 
@@ -368,14 +414,17 @@ export function mdDisplayCols(config: MdConfig): MdField[] {
   return config.fields.filter((f) => f.display === true);
 }
 
-// Row SELECT list: display columns first, then the form-only fields (the
-// edit rows need their stored values to prefill).
-function mdSelectCols(config: MdConfig): string[] {
-  const cols: string[] = [];
-  for (const f of config.fields) {
-    if (!cols.includes(f.name)) cols.push(f.name);
-  }
-  return cols;
+// Row SELECT list: leaf fields (display groups flatten to their subs) in
+// order, deduped — the edit rows need their stored values to prefill.
+function mdSelectExprs(fields: MdField[]): string[] {
+  return fields.map((f) => mdSelectExpr(f));
+}
+
+// One SELECT entry: plain column as-is, a read_sql column aliased with
+// AS (node:sqlite labels unaliased expressions with the expression text —
+// the row-data map reads by field name).
+function mdSelectExpr(f: MdField): string {
+  return f.sql !== undefined ? `(${f.sql}) AS ${f.name}` : f.name;
 }
 
 function cellValue(row: Record<string, unknown>): string {
@@ -403,18 +452,22 @@ function addTerm(terms: MdSearchTerm[], col: string | null, raw: string | null):
 }
 
 // serve_master_child's search build: the legacy ?q + ?qcol pair first
-// (col = NULL when the scope is unknown), then one term per filled
-// ?q_<col> box over its own column.
+// (webc's legacy scope matches only a column WITH a name — composites
+// are name-NULL there, so they never scope legacy — col = NULL when the
+// scope is unknown), then one term per filled ?q_<col> box over its own
+// column. Hidden columns never get a box (md_col_queryable).
 export function mdBuildSearch(q: Query, config: MdConfig): MdSearchTerm[] {
   const terms: MdSearchTerm[] = [];
   const display = mdDisplayCols(config);
   const legacy = firstOf(q, "q");
   if (legacy !== null && legacy.length > 0) {
     const qcol = firstOf(q, "qcol") ?? "";
-    const scoped = display.find((c) => c.name === qcol) ?? null;
+    const scoped =
+      display.find((c) => !c.sub && !c.hidden && c.name === qcol) ?? null;
     addTerm(terms, scoped ? scoped.name : null, legacy);
   }
   for (const col of display) {
+    if (col.hidden) continue;
     addTerm(terms, col.name, firstOf(q, `q_${col.name}`));
   }
   return terms;
@@ -424,10 +477,41 @@ export function mdSearchOn(terms: MdSearchTerm[]): boolean {
   return terms.length > 0;
 }
 
+// One cell expression: an FK column searches its own id AND the label
+// the cell shows (correlated EXISTS over the live parents — webc
+// md_append_col_search), everything else CASTs the column / read_sql
+// expression. n = placeholders this expression owns per token.
+function mdLeafExpr(config: MdConfig, f: MdField): { sql: string; n: number } {
+  if (f.fk) {
+    return {
+      sql:
+        `(CAST(${f.name} AS TEXT) LIKE ? OR EXISTS (SELECT 1 FROM ${f.fk.table} mdq ` +
+        `WHERE mdq.deleted_at IS NULL AND mdq.id = ${config.table}.${f.name} ` +
+        `AND CAST(mdq.${f.fk.labelCol} AS TEXT) LIKE ?))`,
+      n: 2,
+    };
+  }
+  return { sql: `CAST(${f.sql ?? f.name} AS TEXT) LIKE ?`, n: 1 };
+}
+
+// A composite counts as ONE scope matching any of its parts (webc:
+// subcols OR'd inside one parenthesized group).
+function mdFieldExpr(config: MdConfig, f: MdField): { sql: string; n: number } {
+  if (f.sub && f.sub.length > 0) {
+    const parts = f.sub.map((s) => mdLeafExpr(config, s));
+    return {
+      sql: `(${parts.map((p) => p.sql).join(" OR ")})`,
+      n: parts.reduce((acc, p) => acc + p.n, 0),
+    };
+  }
+  return mdLeafExpr(config, f);
+}
+
 // md_where: soft-delete scope + one parenthesized cell group PER TOKEN
-// (LIKE over the scoped column, or every display column), groups ANDed.
+// (LIKE over the scoped column — or every displayed column), groups ANDed.
 // Returns the WHERE text plus the LIKE params in bind order (token-outer,
-// column-inner — md_bind_search's loop).
+// expression-inner — md_bind_search's loop; each token repeats the whole
+// group).
 function mdWhere(
   config: MdConfig,
   showDeleted: boolean,
@@ -440,15 +524,22 @@ function mdWhere(
     joiner = " AND ";
   }
   const params: string[] = [];
-  const display = mdDisplayCols(config).map((c) => c.name);
+  const display = mdDisplayCols(config);
   for (const term of terms) {
-    const cols = term.col !== null ? [term.col] : display;
-    const cond = cols.map((c) => `CAST(${c} AS TEXT) LIKE ?`).join(" OR ");
+    const scoped =
+      term.col !== null ? display.find((c) => c.name === term.col) : undefined;
+    const cols =
+      term.col !== null ? (scoped !== undefined ? [scoped] : []) : display;
+    const exprs = cols.map((c) => mdFieldExpr(config, c));
+    if (exprs.length === 0) continue;
+    const group = `(${exprs.map((e) => e.sql).join(" OR ")})`;
     for (const tok of term.tokens) {
-      where += `${joiner}(${cond})`;
+      where += `${joiner}${group}`;
       joiner = " AND ";
-      // one bind per ORed column (each is a separate ?)
-      params.push(...cols.map(() => `%${tok}%`));
+      // one bind per placeholder of each ORed expression
+      for (const e of exprs) {
+        for (let k = 0; k < e.n; ++k) params.push(`%${tok}%`);
+      }
     }
   }
   return { where, params };
@@ -475,9 +566,9 @@ export function mdLoadMasters(
   terms: MdSearchTerm[],
 ): MdRow[] {
   const { where, params } = mdWhere(config, showDeleted, terms);
-  const cols = mdSelectCols(config);
+  const fields = mdLeafFields(config.fields);
   const rows = queryAll<Record<string, unknown>>(
-    `SELECT id, ${cols.join(", ")} FROM ${config.table}${where} ` +
+    `SELECT id, ${mdSelectExprs(fields).join(", ")} FROM ${config.table}${where} ` +
       `ORDER BY created_at DESC LIMIT ? OFFSET ?;`,
     ...params,
     info.perPage,
@@ -485,9 +576,9 @@ export function mdLoadMasters(
   );
   return rows.map((r) => {
     const data: Record<string, string> = {};
-    for (const c of cols) {
-      const v = r[c];
-      data[c] = v === null || v === undefined ? "" : String(v);
+    for (const f of fields) {
+      const v = r[f.name];
+      data[f.name] = v === null || v === undefined ? "" : String(v);
     }
     return { id: String(r.id ?? ""), data };
   });
@@ -551,16 +642,22 @@ export function loadChildRows(
   info: PageInfo,
   showDeleted: boolean,
 ): MdRow[] {
-  const cols: string[] = [];
-  for (const c of child.columns) {
-    if (!cols.includes(c.name)) cols.push(c.name);
+  const leaf = mdLeafFields(child.columns);
+  const names = leaf.map((f) => f.name);
+  const exprs = mdSelectExprs(leaf);
+  // The FK column (edit-row prefill) and the form-only code column ride
+  // along when they are not display columns (webc reads them positionally
+  // from its own SELECT list).
+  if (!names.includes(child.fkColumn)) {
+    names.push(child.fkColumn);
+    exprs.push(child.fkColumn);
   }
-  if (!cols.includes(child.fkColumn)) cols.push(child.fkColumn);
-  if (child.codeField && !cols.includes(child.codeField.name)) {
-    cols.push(child.codeField.name);
+  if (child.codeField && !names.includes(child.codeField.name)) {
+    names.push(child.codeField.name);
+    exprs.push(child.codeField.name);
   }
   const rows = queryAll<Record<string, unknown>>(
-    `SELECT id, ${cols.join(", ")} FROM ${child.table} ` +
+    `SELECT id, ${exprs.join(", ")} FROM ${child.table} ` +
       `WHERE ${childWhere(child, showDeleted)} ` +
       `ORDER BY id DESC LIMIT ? OFFSET ?;`,
     masterId,
@@ -569,7 +666,7 @@ export function loadChildRows(
   );
   return rows.map((r) => {
     const data: Record<string, string> = {};
-    for (const c of cols) {
+    for (const c of names) {
       const v = r[c];
       data[c] = v === null || v === undefined ? "" : String(v);
     }
@@ -645,7 +742,8 @@ function buildInsertSql(target: WriteTarget): string {
 
 function buildUpdateSql(target: WriteTarget): string {
   const { table, write } = target;
-  const sets = write.cols.map((c) => `${c} = COALESCE(NULLIF(?, ''), ${c})`).join(", ");
+  const cols = write.updateCols ?? write.cols;
+  const sets = cols.map((c) => `${c} = COALESCE(NULLIF(?, ''), ${c})`).join(", ");
   return `UPDATE ${table} SET ${sets} WHERE id = ?;`;
 }
 
@@ -691,9 +789,17 @@ export function mdCreateHandler(target: WriteTarget) {
     const form = await request.formData();
     const vals = extractFields(form, request.nextUrl.searchParams, write);
     if (vals instanceof Response) return vals;
-    const binds = write.cols.map((c) =>
-      write.numKeys.includes(c) && vals[c].length === 0 ? 0 : vals[c],
-    );
+    const binds = write.cols.map((c) => {
+      const v = vals[c];
+      if (v.length === 0) {
+        if (write.numKeys.includes(c)) return 0;
+        if (write.insertNull && write.insertNull.includes(c)) return null;
+        if (write.defaults && write.defaults[c] !== undefined) {
+          return write.defaults[c];
+        }
+      }
+      return v;
+    });
     const msg = dbRun(() => {
       db.prepare(insert).run(...binds);
     });
@@ -713,7 +819,7 @@ export function mdUpdateHandler(target: WriteTarget) {
     const form = await request.formData();
     const vals = extractFields(form, request.nextUrl.searchParams, write);
     if (vals instanceof Response) return vals;
-    const binds = write.cols.map((c) => vals[c]);
+    const binds = (write.updateCols ?? write.cols).map((c) => vals[c]);
     const msg = dbRun(() => {
       db.prepare(update).run(...binds, id);
     });

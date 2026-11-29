@@ -2,6 +2,11 @@ import Link from "next/link";
 import { getI18n } from "@/app/lib/i18n";
 import { signupAction } from "@/app/lib/actions";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET /signup — public account form (webc_pos render_signup +
 // display/auth/signup.h.tt; the Signup_Field table in src/auth/auth.c drives
 // the inputs). Errors ride ?e=<key> (server re-render, no client component).

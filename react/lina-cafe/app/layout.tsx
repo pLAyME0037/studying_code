@@ -42,6 +42,16 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="km" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: BOOTSTRAP }} />
+        {/* webc_pos loads these four in <head> on every page
+            (layout/header.h.tt). Plain tags in the root layout hydrate
+            once with the document — React only warns for scripts it
+            renders during a client navigation, and delegation inside the
+            files makes re-execution unnecessary. defer = parse not
+            blocked (webc's are blocking). */}
+        <script src="/js/sidebarSwitcher.js" defer />
+        <script src="/js/PaginationSwitcher.js" defer />
+        <script src="/js/ListExpandSwitcher.js" defer />
+        <script src="/js/ImageUpload.js" defer />
       </head>
       <body>{children}</body>
     </html>

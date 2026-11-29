@@ -10,6 +10,11 @@ import {
   toggleReviewLike,
 } from "@/app/lib/actions";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET /product/<id> - four sections: pictures (kind + name) / detail +
 // transaction / reviews (thread + likes) + stats / related + recommendation
 // (webc_pos serve_shop_product + display/shop/product.h.tt). All lists are

@@ -121,6 +121,96 @@ public/      # static assets (js/ ported to tiny client components where needed)
      own `method="POST"`/`encType` (React provides both — dev console warning
      otherwise); rendered HTML unchanged.
 
+6. **POS master_child — geo + dictionaries CRUD** ✅ (build green, lint
+   baseline 0 errors/9 img warnings, full HTTP smoke):
+   - `app/lib/master-child.ts` engine: 6 configs from geo.c/pos.c (districts
+     form order `dist_id,type,name_kh,name_en`), search = Khmer+English 4/4
+     row parity vs direct SQL, master pager key `page` (webc master_child.c:800)
+     + child `<table>_page`, write handlers verbatim webc_template.h semantics
+     (required order → 400, txn + dup → 409 exact needle, 302 fallback
+     `/pos_provinces|…`, GET write → 404). FK parity: both sides
+     `PRAGMA foreign_keys=ON` → bad parent 500 on both (webc rolls back).
+   - `app/ui/master-child.tsx` + 6 `app/pos/…/page.tsx` + 13 write route
+     handlers + `/geo/villages?commune=` options endpoint (html-escaped,
+     empty for missing / >32-char / unknown commune).
+   - **Lazy child tabs** (perf, port-only): SSR shell = header + thead +
+     empty tbody (no nav/add/count); `mdTabLoad` in ListExpandSwitcher.js
+     fetches `?child=&master=&fragment=1` on first expand (pending-promise
+     dedupe, cached html, add-btn fallback, `mdReveal` awaits). Fragment 404
+     = proxy `fragmentChild404` (pre-shell) + component `notFound()` backstop.
+   - **formOnly columns**: geo/districts/communes forms carry the id-code +
+     FK select webc's forms omit (webc create/update always 400 — bug found).
+   - **child add/edit FK = scoped body select** (webc posts
+     `fk_column=master_id` → wrong parent — bug found; lina body wins,
+     fragment shows the row under the posted parent).
+   - **dictionaries create-only**: add form gated `!readOnly` (webc
+     `!no_create`, only orders.c sets it), row actions/edit rows gated
+     `!readOnly && !createOnly` (fixed during smoke — add form was missing).
+   - proxy perm gate: PERM_RULES 23 prefixes + verbatim 403 body; cashier
+     sd.staff2 = geo 200 / provinces+villages+dictionaries 403 = webc exact;
+     anon GET+POST → 303 `/login?next=`.
+   - smoke: master CRUD 302/409/404/400 cycle + trash `data-trash-total=""`
+     + restore, child create/update/move-FK + fragments, search km/en,
+     `?page=2` window (21–40 of 45), trash banner, villages/geo/dictionaries
+     marker parity (rows/th/qbox/edit/add counts identical to webc).
+     Test rows cleaned from `data/webc.db`.
+   - webc bugs found (reported, webc untouched at `38446c6`): (a) geo CRUD
+     always 400, (b) child add+edit post the wrong parent FK, (c)
+     master_child.h.tt's inline debounce script is served BEFORE the
+     query-row inputs → dead code (copied verbatim at the same position).
+   - Known deviations: lazy tabs (child navs/add rows arrive with the
+     fragment), Next-owned `<body>` (webc's body classes live on AdminChrome's
+     wrapper div + `flex flex-col`), Suspense fallback sidebar shell,
+     attribute order/whitespace vs the C emitter (class strings identical),
+     header/body th-td mismatch on childless pages = webc-actual (copied).
+   - hydration check: webc stamps nothing on `<html>`/`<body>` — no-op;
+     `<html lang="km" suppressHydrationWarning>` already in layout.tsx.
+   - one unreproduced anomaly: a single staff1 403 (18/18 retests + 8
+     parallel green; no cache in the gate — exact cause unknown).
+
+### Post-slice-6 fixes (2026-11-28, from the user's dev console)
+
+- **footer position**: webc emits `<footer>` INSIDE `<main>` (the
+  `overflow-y-auto` scroll container — it scrolls with the content);
+  the port had it after `</main>`, pinning it over the view forever.
+  `AdminFooter` moved inside `main` (verified in served HTML).
+- **script tags**: raw `<script defer>` inside `AdminChrome` was never
+  executed by React during client navigation (console error) — the four
+  webc head scripts (`sidebarSwitcher`, `PaginationSwitcher`,
+  `ListExpandSwitcher`, `ImageUpload`) moved to `app/layout.tsx`'s
+  `<head>` (webc loads them globally on every page; hydration of plain
+  tags doesn't warn). `SidebarInit` → `PageInit`: re-runs
+  `SidebarManager.init()` + `iuInit()` per admin mount (ImageUpload's
+  wrappers are wired element-level and died after client navs; its
+  `data-iuReady` guard keeps re-wires idempotent).
+- **instant = false** on `/`, `product/[id]`, `order/[id]`, `checkout`,
+  `login`, `signup`: they await `searchParams`/`params` outside
+  `<Suspense>` and Next 16's dev-only instant-navigation validation
+  flagged them (build unaffected either way). Blocking nav = the ~5ms
+  server render, same as webc's per-request page build; static shells
+  for direct visits stay in the prerender manifest. notes/users already
+  sit under their layout's `<Suspense>` — no flag there.
+- **hydration mismatch in AdminFooter**: the 5 social `<span class=
+  "sr-only">` sat INSIDE `<svg>` (webc source does too — but webc never
+  hydrates, and the HTML parser treats `span` as a breakout tag in SVG
+  context, so the *parsed* webc DOM already has the span after the svg).
+  React renders JSX nesting literally → mismatch. Spans moved after
+  `</svg>` (sibling, still in the `<a>`): valid HTML for React and the
+  served DOM is byte-identical to webc's parsed DOM.
+- **hydration attribute mismatch on the active nav link**:
+  `sidebarSwitcher.js` auto-ran `init()` at DOMContentLoaded, and
+  `updateActiveLink()` adds the `active` class + `aria-current="page"`
+  to the current link — racing React's hydration of the streamed
+  `<Suspense>` sidebar (server markup has only `nav-active`, like webc's
+  template). Auto-run removed (deviation noted in the file); `PageInit`'s
+  useEffect now drives `init()`, guaranteed post-hydration. The collapse
+  class still applies pre-paint via the root `BOOTSTRAP` script, so no
+  sidebar flash. Remaining lines in the same console error
+  (`data-darkreader-inline-stroke` + `--darkreader-inline-stroke` style
+  on every `<svg>`) = the Dark Reader browser extension mutating the DOM
+  before React loads — the error message's own "browser extension" case,
+  not fixable in app code (disable/whitelist the extension for localhost).
+
 ## Verification
 
 - `npm run build` zero errors (typecheck + prerender insights).

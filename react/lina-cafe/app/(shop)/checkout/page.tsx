@@ -4,6 +4,11 @@ import { loadCart } from "@/app/lib/cart";
 import { money } from "@/app/lib/shop";
 import { checkout } from "@/app/lib/actions";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET /checkout — summary + guest contact form (webc_pos serve_shop_checkout
 // + display/shop/checkout.h.tt). An empty cart sends you back to /cart; a
 // failed POST comes back as ?e=<key> with the fields preserved (the C code

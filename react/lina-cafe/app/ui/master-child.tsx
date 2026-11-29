@@ -95,7 +95,7 @@ const INPUT_SM_FLEX =
 
 function IconEdit() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -107,7 +107,7 @@ function IconEdit() {
 
 function IconTrash() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -119,7 +119,7 @@ function IconTrash() {
 
 function IconRestore() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -131,7 +131,7 @@ function IconRestore() {
 
 function IconCheck() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
     </svg>
   );
@@ -139,7 +139,7 @@ function IconCheck() {
 
 function IconX() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
     </svg>
   );
@@ -147,7 +147,7 @@ function IconX() {
 
 function IconSearch() {
   return (
-    <svg className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -159,7 +159,7 @@ function IconSearch() {
 
 function IconPlus() {
   return (
-    <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
+    <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v16m8-8H4" />
     </svg>
   );
@@ -169,7 +169,7 @@ function IconPlus() {
 // eye-close glyph once opened — ListExpandSwitcher.js keeps those).
 function IconEye() {
   return (
-    <svg
+    <svg suppressHydrationWarning
       xmlns="http://www.w3.org/2000/svg"
       width="24"
       height="24"
@@ -1174,7 +1174,10 @@ async function MasterFullPage({
           </div>
         )}
 
-        {editable && !showDeleted && (
+        {/* webc: !read_only && !no_create && !show_deleted — no_create is
+            set only by orders.c, which is outside these configs, so the
+            gate is just !readOnly (createOnly pages still get the form). */}
+        {!config.readOnly && !showDeleted && (
           <form
             method="POST"
             action={`${config.crudPath}/create?redirect=${config.path}`}

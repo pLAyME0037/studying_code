@@ -336,7 +336,7 @@ export async function Sidebar() {
                         isActive ? "nav-active" : "text-subtext0"
                       }`}
                     >
-                      <svg
+                      <svg suppressHydrationWarning
                         className="w-5 h-5 shrink-0"
                         fill="none"
                         stroke="currentColor"
@@ -368,7 +368,7 @@ export async function Sidebar() {
             href="/accounts"
             className="nav-link relative flex items-center w-full p-2 text-subtext0 hover:bg-blue/10 hover:text-blue transition-colors"
           >
-            <svg
+            <svg suppressHydrationWarning
               className="w-5 h-5 shrink-0"
               fill="none"
               stroke="currentColor"
@@ -391,7 +391,7 @@ export async function Sidebar() {
               type="submit"
               className="nav-link relative flex items-center w-full p-2 text-subtext0 hover:bg-red/10 hover:text-red transition-colors group"
             >
-              <svg
+              <svg suppressHydrationWarning
                 className="w-5 h-5 shrink-0"
                 fill="none"
                 stroke="currentColor"

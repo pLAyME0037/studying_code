@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { AdminHeader } from "./admin-header";
 import { AdminFooter } from "./admin-footer";
 import { Sidebar } from "./sidebar";
-import { SidebarInit } from "./sidebar-init";
+import { PageInit } from "./page-init";
 
 // display/layout/header.h + footer.h — the full POS chrome host that
 // webc_pos's render_page_header(title, path) + render_page_footer wrap
@@ -47,18 +47,16 @@ export function AdminChrome({
               <div className="flex-1 py-6 px-4 sm:px-6 lg:px-8">
                 {children}
               </div>
+              {/* webc render_page_footer closes the content div and emits
+                  the footer INSIDE <main> — it scrolls with the content,
+                  pinned outside the scroll container instead would cover
+                  the view permanently. */}
+              <AdminFooter />
             </main>
-            <AdminFooter />
           </div>
         </div>
       </div>
-      <SidebarInit />
-      {/* webc loads these at the end of <body> (after the DOM exists);
-          defer keeps that timing without blocking the parse. */}
-      <script src="/js/sidebarSwitcher.js" defer />
-      <script src="/js/PaginationSwitcher.js" defer />
-      <script src="/js/ListExpandSwitcher.js" defer />
-      <script src="/js/ImageUpload.js" defer />
+      <PageInit />
     </div>
   );
 }

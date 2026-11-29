@@ -147,9 +147,8 @@ window.SidebarManager = {
     }
 };
 
-// Auto-run on DOM ready
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => window.SidebarManager.init());
-} else {
-    window.SidebarManager.init();
-}
+// No auto-run here (deviation from webc_pos, required by React): init()
+// mutates the active link (adds `active` class + aria-current="page"),
+// and a DOMContentLoaded run can beat React's hydration of the streamed
+// sidebar → hydration attribute mismatch. app/ui/page-init.tsx calls
+// init() in a useEffect, which is guaranteed to run after hydration.

@@ -4,6 +4,11 @@ import { queryAll, queryOne } from "@/app/lib/db";
 import { money, firstGlyph, listQuery } from "@/app/lib/shop";
 import { cartAdd } from "@/app/lib/actions";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET / - catalog grid with category chips, search and plain ?page= links
 // (webc_pos serve_shop_index + display/shop/index.h.tt).
 const SHOP_PER_PAGE = 12;

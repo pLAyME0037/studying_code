@@ -18,7 +18,7 @@ export async function AdminHeader({ title }: { title: string }) {
             data-sidebar-toggle
             className="p-2 -ml-2 rounded-lg text-subtext0 hover:bg-surface0 focus:outline-none focus:ring-2 focus:ring-blue"
           >
-            <svg
+            <svg suppressHydrationWarning
               className="w-6 h-6"
               fill="none"
               stroke="currentColor"

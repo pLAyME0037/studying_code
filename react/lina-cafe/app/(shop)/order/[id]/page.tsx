@@ -5,6 +5,11 @@ import { getI18n } from "@/app/lib/i18n";
 import { queryAll, queryOne } from "@/app/lib/db";
 import { money, statusLabel } from "@/app/lib/shop";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET /order/<id> — guest confirmation; the uuid id is the unguessable
 // token (webc_pos serve_shop_order + display/shop/order.h.tt).
 type PageProps = { params: Promise<{ id: string }> };

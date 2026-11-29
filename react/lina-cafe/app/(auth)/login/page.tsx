@@ -2,6 +2,11 @@ import Link from "next/link";
 import { getI18n } from "@/app/lib/i18n";
 import { loginAction } from "@/app/lib/actions";
 
+// URL data (searchParams/params) awaits outside <Suspense> — opted into
+// blocking navigations (Next 16 `instant = false`); the ~5ms server
+// render matches webc_pos's per-request page build.
+export const instant = false;
+
 // GET /login — sign-in form (webc_pos render_login + display/auth/login.h.tt).
 // The error banner rides ?e=<key>&next=<path> (server re-render, no client
 // component); the POST action redirects the same way.

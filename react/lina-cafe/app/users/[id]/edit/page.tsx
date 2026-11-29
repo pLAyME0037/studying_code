@@ -112,7 +112,7 @@ export default async function UserEditPage({ params }: Params) {
                 crop + compression. */}
             <div className="flex items-center gap-3" data-img-upload="">
               <div className="relative w-14 h-14 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
-                <svg
+                <svg suppressHydrationWarning
                   data-img-placeholder=""
                   className="w-6 h-6 text-gray-400"
                   fill="none"
@@ -134,7 +134,7 @@ export default async function UserEditPage({ params }: Params) {
               </div>
               <div className="flex flex-col gap-1 items-start">
                 <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded bg-green-600 hover:bg-green-700 text-white text-sm font-medium cursor-pointer">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg suppressHydrationWarning className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path
                       strokeLinecap="round"
                       strokeLinejoin="round"
