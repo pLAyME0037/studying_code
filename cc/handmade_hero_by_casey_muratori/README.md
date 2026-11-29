@@ -26,6 +26,7 @@
      with `WINEDEBUG=fixme-all,warn+debugstr,warn+seh`.
 
 4. Neovim (`nvim-dap`) Debug Workflow:
+   - *nvim config src :* `https://github.com/pLAyME0037/APPDATAor.dotfile/tree/main/nvim-pack`
    - Press `<F5>` and pick:
      - `Wine: Build & Debug (winedbg + live output)`: compiles automatically,
        opens a `Wine Debug Output` split capturing `OutputDebugString`, `stdout`,

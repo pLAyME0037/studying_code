@@ -41,7 +41,7 @@ compile_binary() {
 mode="${1:-}"
 
 case "$mode" in
-d)
+"d")
     ensure_wineprefix
     compile_binary "-Wl,--disable-dynamicbase"
     echo "Built target: $OUT_EXE"

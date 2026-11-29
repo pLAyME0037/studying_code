@@ -21,25 +21,30 @@ struct win32_bitmap_buffer {
 // TODO: Temporary Global varible
 g_var bool G_Running = true;
 g_var win32_bitmap_buffer G_BackBuffer;
+g_var LPDIRECTSOUNDBUFFER G_SecondaryBuffer;
 
 struct win32_window_dimension {
-    size_t Width;
-    size_t Height;
+    int Width;
+    int Height;
 };
 
-#define X_Input_Get_State(name) DWORD WINAPI name(DWORD dwUserIndex, XINPUT_STATE* pState)
+#define X_Input_Get_State(name) DWORD WINAPI name(DWORD dwUserIndex, \
+                                                  XINPUT_STATE* pState)
 typedef X_Input_Get_State(x_input_get_state);
 X_Input_Get_State(XInputGetStateStub) { return ERROR_DEVICE_NOT_CONNECTED; }
 g_var x_input_get_state *XInputGetState_ = XInputGetStateStub;
 #define XInputGetState XInputGetState_
 
-#define X_Input_Set_State(name) DWORD WINAPI name(DWORD dwUserIndex, XINPUT_VIBRATION* pVibration)
+#define X_Input_Set_State(name) DWORD WINAPI name(DWORD dwUserIndex, \
+                                                  XINPUT_VIBRATION* pVibration)
 typedef X_Input_Set_State(x_input_set_state);
 X_Input_Set_State(XInputSetStateStub) { return ERROR_DEVICE_NOT_CONNECTED; }
 g_var x_input_set_state *XInputSetState_ = XInputSetStateStub;
 #define XInputSetState XInputSetState_
 
-#define Direct_Sound_Create(name) HRESULT WINAPI name(LPCGUID lpGUID, LPDIRECTSOUND *ppDS, LPUNKNOWN pUnkOuter);
+#define Direct_Sound_Create(name) HRESULT WINAPI name(LPCGUID lpGUID,      \
+                                                      LPDIRECTSOUND *ppDS, \
+                                                      LPUNKNOWN pUnkOuter);
 typedef Direct_Sound_Create(direct_sound_create);
 // Direct_Sound_Create(DiresctSoundCreateStub) { return 0; }
 // g_var direct_sound_create *DiresctSoundCreate_ = DiresctSoundCreateStub;
@@ -80,14 +85,14 @@ internal void Win32InitDSound(HWND window,
         direct_sound_create *DirectSoundCreate = (direct_sound_create *)GetProcAddress(DSoundLibrary, "DirectSoundCreate");
         LPDIRECTSOUND DirectSound;
 
-        WAVEFORMATEX WaveFormat = {};
-        WaveFormat.wFormatTag      = WAVE_FORMAT_PCM;
-        WaveFormat.nChannels       = 2;
-        WaveFormat.nSamplesPerSec  = sample_per_sec;
-        WaveFormat.nBlockAlign     = (WaveFormat.nChannels*WaveFormat.wBitsPerSample)/8;
-        WaveFormat.nAvgBytesPerSec = WaveFormat.nSamplesPerSec*WaveFormat.nBlockAlign;
-        WaveFormat.wBitsPerSample  = 16;
-        WaveFormat.cbSize          = 0;
+        WAVEFORMATEX WaveFmt = {};
+        WaveFmt.wFormatTag      = WAVE_FORMAT_PCM;
+        WaveFmt.nChannels       = 2;
+        WaveFmt.nSamplesPerSec  = sample_per_sec;
+        WaveFmt.wBitsPerSample  = 16;
+        WaveFmt.nBlockAlign     = (WaveFmt.nChannels*WaveFmt.wBitsPerSample)/8;
+        WaveFmt.nAvgBytesPerSec = WaveFmt.nSamplesPerSec*WaveFmt.nBlockAlign;
+        WaveFmt.cbSize          = 0;
 
         if (DirectSoundCreate && SUCCEEDED(DirectSoundCreate(0, &DirectSound, 0))) {
             // NOTE: "Create" a primary buffer
@@ -98,7 +103,7 @@ internal void Win32InitDSound(HWND window,
                 LPDIRECTSOUNDBUFFER PrimaryBuffer;
 
                 if (SUCCEEDED(DirectSound->CreateSoundBuffer(&BufferDesc, &PrimaryBuffer, 0))) {
-                    if (SUCCEEDED(PrimaryBuffer->SetFormat(&WaveFormat))) {
+                    if (SUCCEEDED(PrimaryBuffer->SetFormat(&WaveFmt))) {
 
                     } else {
                         // TODO: Diagnostic
@@ -116,9 +121,8 @@ internal void Win32InitDSound(HWND window,
         BufferDesc.dwSize        = sizeof(BufferDesc); 
         BufferDesc.dwFlags       = 0;
         BufferDesc.dwBufferBytes = buffer_size;
-        BufferDesc.lpwfxFormat   = &WaveFormat;
-        LPDIRECTSOUNDBUFFER SecondaryBuffer;
-        if (SUCCEEDED(DirectSound->CreateSoundBuffer(&BufferDesc, &SecondaryBuffer, 0))) {
+        BufferDesc.lpwfxFormat   = &WaveFmt;
+        if (SUCCEEDED(DirectSound->CreateSoundBuffer(&BufferDesc, &G_SecondaryBuffer, 0))) {
             // NOTE: "Create" a seconed buffer
         }
         // NOTE: Start playing
@@ -130,17 +134,17 @@ internal void Win32InitDSound(HWND window,
 /* DIB Device Independent Bitmap is window GDI display that can be write in to
  * using bitmap */
 internal void RenderRectGradientBG(win32_bitmap_buffer *buffer,
-                                   size_t red_offset,
-                                   size_t green_offset,
-                                   size_t blue_offset)
+                                   int red_offset,
+                                   int green_offset,
+                                   int blue_offset)
 {
     // int Width = BitmapWidth;
     // int Height = BitmapHeight;
     int Pitch = buffer->Width*buffer->BytePerPixel;
     uint8_t *Row = (uint8_t *)buffer->Memory;
-    for (size_t y = 0; y < (size_t)buffer->Height; ++y) {
+    for (int y = 0; y < (int)buffer->Height; ++y) {
         uint32_t *Pixel = (uint32_t *)Row;
-        for (size_t x = 0; x < (size_t)buffer->Width; ++x) {
+        for (int x = 0; x < (int)buffer->Width; ++x) {
             uint8_t R = (x - red_offset);
             uint8_t B = (x + green_offset);
             uint8_t G = (y + blue_offset);
@@ -167,8 +171,8 @@ internal void Win32ResizeDIBSection(win32_bitmap_buffer *buffer,
     buffer->Info.bmiHeader.biBitCount    = 32;
     buffer->Info.bmiHeader.biCompression = BI_RGB;
 
-    int BufferMemorySize = (buffer->Width*buffer->Height)*buffer->BytePerPixel;
-    buffer->Memory = VirtualAlloc(0, BufferMemorySize, MEM_COMMIT, PAGE_READWRITE);
+    int BitmapMemSize = (buffer->Width*buffer->Height)*buffer->BytePerPixel;
+    buffer->Memory = VirtualAlloc(0, BitmapMemSize, MEM_COMMIT, PAGE_READWRITE);
 
     // Pitch = width*buffer->BytePerPixel;
     // RenderRectGradientBG(255, 255); TODO: clear to black
@@ -299,17 +303,32 @@ int CALLBACK WinMain(HINSTANCE instance,
                                      CW_USEDEFAULT, CW_USEDEFAULT,
                                      0, 0, instance, 0);
         if (Window) {
-            size_t XOffset = 0;
-            size_t YOffset = 0;
+            // NOTE: Graphic test
+            int XOffset = 0;
+            int YOffset = 0;
+
+            // NOTE: Sound test
+            int SamplePerSec = 48000;
+            int ToneHz       = 256;
+            int ToneVolumn   = 6000;
+            uint32_t RunningSampleIdx = 0;
+            int SquareWavePeriod      = SamplePerSec/ToneHz;
+            int HalfSquareWavePeriod  = SquareWavePeriod/2;
+            int BytePerSample         = sizeof(int16_t)*2;
+            int SecondaryBufferSize   = SamplePerSec*BytePerSample;
             MSG Message;
+
+           Win32InitDSound(Window, SamplePerSec, SecondaryBufferSize);
+           if (G_SecondaryBuffer) {
+               G_SecondaryBuffer->Play(0, 0, DSBPLAY_LOOPING);
+           }
+
             while (G_Running) {
                 while (PeekMessageA(&Message, 0, 0, 0, PM_REMOVE)) {
                     if (Message.message == WM_QUIT) G_Running = false;
                     TranslateMessage(&Message);
                     DispatchMessageA(&Message);
                 }
-
-                Win32InitDSound(Window, 48000, 48000*sizeof(int16_t)*2);
 
                 for (DWORD ctrl_idx = 0; ctrl_idx < XUSER_MAX_COUNT; ++ctrl_idx) {
                     XINPUT_STATE CtrlState;
@@ -340,6 +359,65 @@ int CALLBACK WinMain(HINSTANCE instance,
                 XInputSetState(0, &Vibration);
 
                 RenderRectGradientBG(&G_BackBuffer, XOffset, XOffset, YOffset);
+
+                if (G_SecondaryBuffer) {
+                    DWORD PlayCurSor;
+                    DWORD WriteCurSor;
+                    if (SUCCEEDED(G_SecondaryBuffer->GetCurrentPosition(&PlayCurSor, &WriteCurSor))) {
+                        DWORD ByteToLock = (RunningSampleIdx*BytePerSample) % SecondaryBufferSize;
+                        DWORD ByteToWrite;
+                        if (ByteToLock > PlayCurSor) {
+                            ByteToWrite = (SecondaryBufferSize - ByteToLock);
+                            ByteToWrite += PlayCurSor;
+                        } else {
+                            ByteToWrite = PlayCurSor - ByteToLock;
+                        }
+
+                        if (ByteToWrite > 0) {
+                            VOID *Region1;
+                            DWORD Region1Size;
+                            VOID *Region2;
+                            DWORD Region2Size;
+
+                            if (SUCCEEDED(G_SecondaryBuffer->Lock(ByteToLock,
+                                            ByteToWrite,
+                                            &Region1, &Region1Size,
+                                            &Region2, &Region2Size,
+                                            0))) {
+
+                                DWORD Region1SampleCount = Region1Size/BytePerSample;
+                                int16_t *SampleOut = (int16_t *)Region1;
+                               for (DWORD SampleIdx = 0; SampleIdx < Region1SampleCount; ++SampleIdx) {
+                                   int16_t SampleValue;
+                                   if (((RunningSampleIdx/HalfSquareWavePeriod) % 2) != 0) {
+                                       SampleValue = ToneVolumn;
+                                   } else {
+                                       SampleValue = -ToneVolumn;
+                                   }
+                                   ++RunningSampleIdx;
+                                   *SampleOut++ = SampleValue;
+                                   *SampleOut++ = SampleValue;
+                                }
+                                DWORD Region2SampleCount = Region2Size/BytePerSample;
+                                SampleOut = (int16_t *)Region2;
+                               for (DWORD SampleIdx = 0; SampleIdx < Region2SampleCount; ++SampleIdx) {
+                                   int16_t SampleValue;
+                                   if (((RunningSampleIdx/HalfSquareWavePeriod) % 2) != 0) {
+                                       SampleValue = ToneVolumn;
+                                   } else {
+                                       SampleValue = -ToneVolumn;
+                                   }
+                                   ++RunningSampleIdx;
+                                   *SampleOut++ = SampleValue;
+                                   *SampleOut++ = SampleValue;
+                                }
+
+                                G_SecondaryBuffer->Unlock(Region1, Region1Size,
+                                        Region2, Region2Size);
+                            }
+                        }
+                    }
+                }
 
                 HDC DeviceCtx = GetDC(Window);
                 win32_window_dimension Dimension = Win32GetWindowDimension(Window);
