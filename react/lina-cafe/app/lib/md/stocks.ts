@@ -1,0 +1,110 @@
+import type { MdConfig } from "@/app/lib/master-child";
+
+// src/pos/stocks.c md_stocks_columns + serve_pos_stocks (the Ledger child
+// tab) + create_pos_stock/update_pos_stock/soft_delete_pos_stock. Rows are
+// also created from the /pos/products Stock child tab (product_id rides the
+// query string there).
+export const MD_STOCKS: MdConfig = {
+  table: "inventory_stocks",
+  title: "Stock",
+  path: "/pos/stocks",
+  crudPath: "/pos/stocks",
+  softDelete: true,
+  readOnly: false,
+  createOnly: false,
+  fields: [
+    {
+      name: "product_id",
+      label: "Product",
+      display: true,
+      required: true,
+      fk: {
+        optionsSql:
+          "SELECT id, name FROM products WHERE deleted_at IS NULL ORDER BY name ASC;",
+        table: "products",
+        labelCol: "name",
+      },
+    },
+    {
+      name: "org_unit_id",
+      label: "Location",
+      display: true,
+      required: true,
+      fk: {
+        optionsSql:
+          "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
+        table: "org_units",
+        labelCol: "ou_name",
+      },
+    },
+    {
+      name: "variant_id",
+      label: "Variant",
+      display: true,
+      fk: {
+        optionsSql:
+          "SELECT id, variant_name FROM product_variants WHERE deleted_at IS NULL " +
+          "ORDER BY variant_name ASC;",
+        table: "product_variants",
+        labelCol: "variant_name",
+      },
+    },
+    { name: "quantity", label: "In Stock", display: true, num: true, required: true },
+    {
+      // MD_STACK("Thresholds", min_threshold, max_threshold) — both COL_TYPE_NUM
+      name: "thresholds",
+      label: "Thresholds",
+      display: true,
+      style: "stack",
+      boxKey: "Thresholds",
+      sub: [
+        { name: "min_threshold", label: "Min Alert", num: true, required: true },
+        { name: "max_threshold", label: "Max Stock", num: true, required: true },
+      ],
+    },
+  ],
+  children: [
+    {
+      // stocks.c MD_ChildTab on stock_ledger / md_pos_ledger_columns.
+      // GET-only in this slice (the /pos/ledger writes are outside it).
+      table: "stock_ledger",
+      title: "Ledger",
+      fkColumn: "stock_id",
+      fkLabel: "Stock",
+      fkCondition: null,
+      crudPath: "/pos/ledger",
+      softDelete: true,
+      codeField: null,
+      columns: [
+        { name: "reference_type", label: "Type", display: true, required: true },
+        { name: "reference_id", label: "Ref", display: true },
+        { name: "quantity_change", label: "Change", display: true, num: true, required: true },
+        { name: "balance_after", label: "Balance", display: true, num: true, required: true },
+      ],
+      fkOptionsSql: "SELECT id, id FROM inventory_stocks WHERE id = ?;",
+      fkTable: "inventory_stocks",
+      fkLabelCol: "id",
+    },
+  ],
+  // stk_fields[] = { org_unit_id, variant_id, quantity } + stk_opt_fields[] =
+  // { min_threshold, max_threshold, product_id }. create_pos_stock binds
+  // org_unit_id first (the 400 guard), variant_id/product_id via sql_fgsv and
+  // quantity/min/max via sql_num.
+  write: {
+    singular: "pos_stock",
+    fallback: "/pos_stocks",
+    required: ["org_unit_id", "variant_id", "quantity"],
+    optional: ["min_threshold", "max_threshold", "product_id"],
+    cols: [
+      "org_unit_id",
+      "variant_id",
+      "quantity",
+      "min_threshold",
+      "max_threshold",
+      "product_id",
+    ],
+    numKeys: ["quantity", "min_threshold", "max_threshold"],
+    insertNull: ["variant_id", "product_id"],
+    softDelete: true,
+  },
+};

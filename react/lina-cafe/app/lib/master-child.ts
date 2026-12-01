@@ -14,6 +14,52 @@
 //     webc eagerly renders every child window for every master row.
 import type { NextRequest } from "next/server";
 import { db, queryAll, queryOne } from "./db";
+import { MD_ALERTS } from "./md/alerts";
+import { MD_CATEGORIES } from "./md/categories";
+import { MD_CONFIG } from "./md/config";
+import { MD_CUSTOMERS } from "./md/customers";
+import { MD_DELIVERIES } from "./md/deliveries";
+import { MD_I18N, MD_TRANSLATIONS } from "./md/i18n";
+import { MD_ORDER_ITEMS } from "./md/order-items";
+import { MD_ORDERS } from "./md/orders";
+import { MD_ORG } from "./md/org";
+import { MD_PAYMENTS } from "./md/payments";
+import { MD_PERMISSIONS } from "./md/permissions";
+import { MD_PRODUCT_IMAGES } from "./md/product-images";
+import { MD_PRODUCTS } from "./md/products";
+import { MD_ROLE_MEMBERS, MD_ROLE_PERMISSIONS, MD_ROLES } from "./md/roles";
+import { MD_SHIFTS } from "./md/shifts";
+import { MD_STAFF } from "./md/staff";
+import { MD_STOCKS } from "./md/stocks";
+import { MD_CUSTOMER_INTERACTIONS, MD_USER_ROLES, MD_USERS } from "./md/users";
+import { MD_VARIANTS } from "./md/variants";
+
+export {
+  MD_ALERTS,
+  MD_CATEGORIES,
+  MD_CONFIG,
+  MD_CUSTOMER_INTERACTIONS,
+  MD_CUSTOMERS,
+  MD_DELIVERIES,
+  MD_I18N,
+  MD_ORDER_ITEMS,
+  MD_ORDERS,
+  MD_ORG,
+  MD_PAYMENTS,
+  MD_PERMISSIONS,
+  MD_PRODUCT_IMAGES,
+  MD_PRODUCTS,
+  MD_ROLE_MEMBERS,
+  MD_ROLE_PERMISSIONS,
+  MD_ROLES,
+  MD_SHIFTS,
+  MD_STAFF,
+  MD_STOCKS,
+  MD_TRANSLATIONS,
+  MD_USER_ROLES,
+  MD_USERS,
+  MD_VARIANTS,
+};
 import {
   dbRun,
   errorPage,
@@ -43,6 +89,12 @@ import {
 // and ONE query box — the sub fields carry the SQL columns (SELECT
 // flattens them, exactly like build_column_list). Composite name = the
 // label (webc leaves name NULL → the q-box key falls back to label).
+// A literal choice: a bare string stores/sends itself; an object lets the
+// select show a label while the form posts the stored value (webc's
+// MD_CHOICE posts its label, but integer enum columns are stored numeric
+// here — see PLAN.md).
+export type MdChoice = string | { value: string; label: string };
+
 export type MdField = {
   name: string;
   label: string;
@@ -55,10 +107,12 @@ export type MdField = {
   hidden?: boolean; // never a query box (md_col_queryable = !hidden)
   sql?: string; // read_sql expression — SELECT `(<sql>) AS <name>`,
   // raw expression in WHERE/CAST search (webc md_col_sql)
-  choices?: string[]; // MD_CHOICE — <select> over literal values
+  choices?: MdChoice[]; // MD_CHOICE — <select> over literal values
   inputSelect?: boolean; // MD_INPUT_SELECT — <input list> + <datalist>
   style?: "stack" | "avatar" | "activity"; // composite cell renderer
   sub?: MdField[]; // composite sub columns (stacked cell + form inputs)
+  boxKey?: string; // query-row key when it differs from name (webc
+  // composites are name-NULL and key their box on the label)
   fk?: {
     optionsSql: string; // ?-bound (or parameterless) id, label pairs
     table: string; // label fallback lookup: SELECT <labelCol> FROM table
@@ -108,6 +162,10 @@ export type MdChild = {
   fkOptionsSql: string;
   fkTable: string;
   fkLabelCol: string;
+  // View-local write shape when the child table is also a master elsewhere
+  // with a different body/query split (roles' /pos/role_members view of
+  // user_roles). Falls back to the registry entry for the table.
+  write?: MdWrite;
 };
 
 export type MdWrite = {
@@ -125,6 +183,11 @@ export type MdWrite = {
   // UPDATE SET list when it differs from the INSERT cols (orders never
   // rewrites shift_id / delivery_fee / order_metadata).
   updateCols?: string[];
+  // Full SQL overrides for routes whose INSERT/UPDATE carries its own
+  // expressions (NULLIF/CASE/COALESCE). Binds follow `cols` order, then
+  // the id for updates — exactly the values SERVE_* passes.
+  insertSql?: string;
+  updateSql?: string;
   softDelete: boolean; // /delete + /restore routes exist
 };
 
@@ -137,6 +200,8 @@ export type MdConfig = {
   softDelete: boolean;
   readOnly: boolean; // no actions, no create form (villages, geo)
   createOnly: boolean; // create form + rows, no row actions (dictionaries)
+  noCreate?: boolean; // no add form despite having writes (orders)
+  noLive?: boolean; // trash view only — the Live link is hidden (orders)
   children: MdChild[];
   write: MdWrite | null; // null = GET-only page (webc registers no POSTs)
 };
@@ -405,6 +470,29 @@ export const MD_CONFIGS: Record<string, MdConfig> = {
   villages: MD_VILLAGES,
   geo: MD_GEO,
   dictionaries: MD_DICTIONARIES,
+  users: MD_USERS,
+  user_roles: MD_USER_ROLES,
+  customer_interactions: MD_CUSTOMER_INTERACTIONS,
+  categories: MD_CATEGORIES,
+  products: MD_PRODUCTS,
+  product_variants: MD_VARIANTS,
+  inventory_stocks: MD_STOCKS,
+  product_images: MD_PRODUCT_IMAGES,
+  orders: MD_ORDERS,
+  order_items: MD_ORDER_ITEMS,
+  payments: MD_PAYMENTS,
+  deliveries: MD_DELIVERIES,
+  cash: MD_SHIFTS,
+  customers: MD_CUSTOMERS,
+  staff: MD_STAFF,
+  org_units: MD_ORG,
+  roles: MD_ROLES,
+  role_permissions: MD_ROLE_PERMISSIONS,
+  permissions: MD_PERMISSIONS,
+  languages: MD_I18N,
+  translations: MD_TRANSLATIONS,
+  system_configs: MD_CONFIG,
+  system_alerts: MD_ALERTS,
 };
 
 // ---- small helpers ------------------------------------------------------
@@ -412,6 +500,13 @@ export const MD_CONFIGS: Record<string, MdConfig> = {
 // Display columns in thead/cell order.
 export function mdDisplayCols(config: MdConfig): MdField[] {
   return config.fields.filter((f) => f.display === true);
+}
+
+// The query-row key: name normally, the label for a composite (webc leaves
+// a composite's name NULL and md_child_query_row falls back to the label).
+export function mdBoxKey(f: MdField): string {
+  if (f.boxKey !== undefined) return f.boxKey;
+  return f.name;
 }
 
 // Row SELECT list: leaf fields (display groups flatten to their subs) in
@@ -425,11 +520,6 @@ function mdSelectExprs(fields: MdField[]): string[] {
 // the row-data map reads by field name).
 function mdSelectExpr(f: MdField): string {
   return f.sql !== undefined ? `(${f.sql}) AS ${f.name}` : f.name;
-}
-
-function cellValue(row: Record<string, unknown>): string {
-  const v = row[Object.keys(row)[0] as never];
-  return v === null || v === undefined ? "" : String(v);
 }
 
 // ---- search (md_search_add / md_where / md_bind_search) ------------------
@@ -468,7 +558,7 @@ export function mdBuildSearch(q: Query, config: MdConfig): MdSearchTerm[] {
   }
   for (const col of display) {
     if (col.hidden) continue;
-    addTerm(terms, col.name, firstOf(q, `q_${col.name}`));
+    addTerm(terms, col.name, firstOf(q, `q_${mdBoxKey(col)}`));
   }
   return terms;
 }
@@ -616,6 +706,7 @@ function childWhere(child: MdChild, showDeleted: boolean): string {
 // child has no registered write routes (villages) and its tab renders no
 // code input / FK select.
 export function mdChildWrite(child: MdChild): MdWrite | null {
+  if (child.write !== undefined) return child.write;
   return MD_CONFIGS[child.table]?.write ?? null;
 }
 
@@ -679,10 +770,14 @@ export function loadChildRows(
 export type MdOption = { id: string; label: string };
 
 function loadOptions(sql: string, ...params: string[]): MdOption[] {
-  return queryAll<Record<string, unknown>>(sql, ...params).map((r) => ({
-    id: r.id === null || r.id === undefined ? "" : String(r.id),
-    label: cellValue(r),
-  }));
+  return queryAll<Record<string, unknown>>(sql, ...params).map((r) => {
+    const keys = Object.keys(r);
+    const id = r.id === null || r.id === undefined ? "" : String(r.id);
+    const raw = keys.length > 1 ? r[keys[1]] : r.id;
+    let label = "";
+    if (raw !== null && raw !== undefined) label = String(raw);
+    return { id, label };
+  });
 }
 
 // Master-form FK selects: the whole live parent list (webc
@@ -735,6 +830,7 @@ export function mdWriteTarget(config: MdConfig): WriteTarget {
 
 function buildInsertSql(target: WriteTarget): string {
   const { table, write } = target;
+  if (write.insertSql !== undefined) return write.insertSql;
   return `INSERT INTO ${table} (${write.cols.join(", ")}) VALUES (${write.cols
     .map(() => "?")
     .join(", ")});`;
@@ -742,6 +838,7 @@ function buildInsertSql(target: WriteTarget): string {
 
 function buildUpdateSql(target: WriteTarget): string {
   const { table, write } = target;
+  if (write.updateSql !== undefined) return write.updateSql;
   const cols = write.updateCols ?? write.cols;
   const sets = cols.map((c) => `${c} = COALESCE(NULLIF(?, ''), ${c})`).join(", ");
   return `UPDATE ${table} SET ${sets} WHERE id = ?;`;

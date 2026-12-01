@@ -6,6 +6,7 @@ import { getI18n } from "@/app/lib/i18n";
 import { idValid } from "@/app/lib/crud";
 import {
   type MdChild,
+  type MdChoice,
   type MdConfig,
   type MdField,
   type MdOption,
@@ -19,9 +20,11 @@ import {
   loadChildRows,
   masterFkOptions,
   mdBuildSearch,
+  mdBoxKey,
   mdChildWrite,
   mdCount,
   mdDisplayCols,
+  mdLeafFields,
   mdLoadMasters,
   mdMasterInfo,
   mdSearchOn,
@@ -90,6 +93,32 @@ const INPUT_SM =
   "w-full px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
 const INPUT_SM_FLEX =
   "px-0.5 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
+
+function choiceValue(c: MdChoice): string {
+  if (typeof c === "string") return c;
+  return c.value;
+}
+
+function choiceLabel(c: MdChoice): string {
+  if (typeof c === "string") return c;
+  return c.label;
+}
+
+// Edit rows carry the value the SELECT produced (the read_sql label for a
+// mapped enum); the <select> stores/sends the choice value, so match the
+// stored value first and then the label.
+function choiceDefault(field: MdField, value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const choices = field.choices;
+  if (choices === undefined) return value;
+  for (const c of choices) {
+    if (choiceValue(c) === value) return value;
+  }
+  for (const c of choices) {
+    if (choiceLabel(c) === value) return choiceValue(c);
+  }
+  return value;
+}
 
 // ---- icons (verbatim path data from the templates) ----------------------
 
@@ -191,6 +220,7 @@ function IconEye() {
 // One form input (create form, master edit row, child add/edit rows).
 // `value` undefined = empty (create/add); prefilled rows use defaultValue
 // so React never flags a controlled input without onChange.
+// Composite fields never reach this function (their subs do).
 function MdFieldControl({
   field,
   value,
@@ -218,6 +248,50 @@ function MdFieldControl({
       />
     );
   }
+  if (field.choices !== undefined) {
+    return (
+      <select
+        name={field.name}
+        form={formId}
+        required={field.required}
+        defaultValue={choiceDefault(field, value)}
+        className={className}
+      >
+        {field.choices.map((c) => (
+          <option key={choiceValue(c)} value={choiceValue(c)}>
+            {choiceLabel(c)}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (field.img) {
+    return <ImgInput field={field} value={value} formId={formId} />;
+  }
+  if (field.inputSelect) {
+    return (
+      <input
+        name={field.name}
+        form={formId}
+        type="text"
+        list={`qdl_${field.name}`}
+        required={field.required}
+        defaultValue={value}
+        className={className}
+      />
+    );
+  }
+  if (field.date) {
+    return (
+      <input
+        name={field.name}
+        form={formId}
+        type="date"
+        defaultValue={mdDateInput(value)}
+        className={className}
+      />
+    );
+  }
   if (field.num) {
     return (
       <input
@@ -241,6 +315,424 @@ function MdFieldControl({
       className={className}
     />
   );
+}
+
+// master_child.h.tt's COL_TYPE_IMG control: round preview + Choose label
+// wrapping the hidden file input (ImageUpload.js enhances it in place).
+function ImgInput({
+  field,
+  value,
+  formId,
+}: {
+  field: MdField;
+  value?: string;
+  formId?: string;
+}) {
+  const has = value !== undefined && value.length > 0;
+  return (
+    <div className="relative flex items-center gap-2" data-img-upload="">
+      <div className="relative w-10 h-10 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 flex items-center justify-center shrink-0">
+        <svg
+          data-img-placeholder=""
+          className="w-5 h-5 text-gray-400"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            strokeWidth="2"
+            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+          />
+        </svg>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          data-img-preview=""
+          alt=""
+          src={value}
+          className={
+            has
+              ? "absolute inset-0 w-full h-full object-cover"
+              : "hidden absolute inset-0 w-full h-full object-cover"
+          }
+        />
+      </div>
+      <div className="flex flex-col gap-0.5 items-start min-w-0">
+        <label className="relative inline-flex items-center gap-1 px-2 py-1 text-xs border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-200 cursor-pointer">
+          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"
+            />
+          </svg>
+          Choose
+          <input
+            form={formId}
+            name={field.name}
+            type="file"
+            accept="image/png,image/jpeg,image/gif,image/webp"
+            className="hidden"
+            data-img-input=""
+          />
+        </label>
+        <div className="flex items-center gap-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+          <button
+            type="button"
+            data-img-crop=""
+            className="hidden px-1.5 py-0.5 text-[11px] border border-gray-300 dark:border-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 cursor-pointer"
+          >
+            Crop
+          </button>
+          <span data-img-name="" className="truncate max-w-[7rem]">
+            {imgNameLabel(has)}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function imgNameLabel(has: boolean): string {
+  if (has) return "current photo";
+  return "no file";
+}
+
+// src/helper/cells.c md_date_input: the first 10 chars (date input value).
+function mdDateInput(iso: string | undefined): string {
+  if (iso === undefined) return "";
+  if (iso.length < 10) return iso;
+  return iso.slice(0, 10);
+}
+
+const MD_MONTHS = [
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+];
+
+// md_date_human: "DD Mon YYYY" or "DD Mon YYYY, HH:MM", UTC -> local.
+// Unparseable input is returned untouched, exactly like the C helper.
+function mdDateHuman(iso: string): string {
+  if (iso === "") return "";
+  const m = /^(\d+)-(\d+)-(\d+)\D(\d+):(\d+)/.exec(iso);
+  const d3 = /^(\d+)-(\d+)-(\d+)/.exec(iso);
+  if (d3 === null) return iso;
+  const y = Number(d3[1]);
+  const mo = Number(d3[2]);
+  const d = Number(d3[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return iso;
+  if (m === null) {
+    return `${pad2(d)} ${MD_MONTHS[mo - 1]} ${pad4(y)}`;
+  }
+  const ep = Date.UTC(y, mo - 1, d, Number(m[4]), Number(m[5]));
+  const loc = new Date(ep);
+  return (
+    `${pad2(loc.getDate())} ${MD_MONTHS[loc.getMonth()]} ${pad4(loc.getFullYear())}, ` +
+    `${pad2(loc.getHours())}:${pad2(loc.getMinutes())}`
+  );
+}
+
+function pad2(n: number): string {
+  if (n < 10) return `0${n}`;
+  return `${n}`;
+}
+
+function pad4(n: number): string {
+  return `${n}`.padStart(4, "0");
+}
+
+// cell_avatar's status accent: ACTIVE blue, INACTIVE peach, SUSPENDED red.
+function statusAccent(status: string): string {
+  if (status === "ACTIVE") return "blue";
+  if (status === "INACTIVE") return "peach";
+  if (status === "SUSPENDED") return "red";
+  return "";
+}
+
+// One data cell. Plain columns print their stored value (webc prints
+// disp[], which equals the value for every non-FK column — FK labels are
+// resolved at load time below); composites run cells.c's renderer.
+function MdCell({
+  field,
+  row,
+  fkOptions,
+}: {
+  field: MdField;
+  row: MdRow;
+  fkOptions?: Map<string, MdOption[]>;
+}) {
+  if (field.sub !== undefined && field.sub.length > 0) {
+    return <MdCompositeCell field={field} row={row} />;
+  }
+  const shown = mdCellText(field, row, fkOptions);
+  return <>{shown}</>;
+}
+
+// md_fk_display: the label from the option list, else a fallback lookup
+// (fn), else the raw id. Non-FK columns show their stored value.
+function mdCellText(
+  field: MdField,
+  row: MdRow,
+  fkOptions?: Map<string, MdOption[]>,
+): string {
+  const value = row.data[field.name] ?? "";
+  if (field.fk) {
+    const options = fkOptions?.get(field.name) ?? [];
+    const hit = options.find((o) => o.id === value);
+    if (hit !== undefined) return hit.label;
+    return fkFallbackLabel(field, value);
+  }
+  if (field.date) return mdDateHuman(value);
+  return value;
+}
+
+function MdCompositeCell({ field, row }: { field: MdField; row: MdRow }) {
+  const parts = field.sub ?? [];
+  const values = parts.map((p) => row.data[p.name] ?? "");
+  if (field.style === "avatar") {
+    return <AvatarCell values={values} />;
+  }
+  if (field.style === "activity") {
+    return <ActivityCell values={values} />;
+  }
+  return <StackCell parts={parts} values={values} />;
+}
+
+const STACK_RANK = [
+  "text-gray-900 dark:text-gray-100 font-medium",
+  "text-gray-700 dark:text-gray-300",
+  "text-gray-500 dark:text-gray-400",
+  "text-gray-400 dark:text-gray-500",
+];
+
+function StackCell({ parts, values }: { parts: MdField[]; values: string[] }) {
+  return (
+    <div className="flex flex-col leading-tight">
+      {values.map((v, i) => (
+        <span
+          key={parts[i].name}
+          className={`text-xs ${STACK_RANK[Math.min(i, STACK_RANK.length - 1)]}`}
+        >
+          {v === "" ? "\u00a0" : v}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function AvatarCell({ values }: { values: string[] }) {
+  const n = values.length;
+  const img = values[0] ?? "";
+  let name = "";
+  let sub = "";
+  let status = "";
+  if (n >= 5) {
+    const f = values[1] ?? "";
+    const l = values[2] ?? "";
+    if (f !== "" && l !== "") {
+      name = `${f} ${l}`;
+    } else if (f !== "") {
+      name = f;
+    } else {
+      name = l;
+    }
+    if (n > 3) sub = values[3] ?? "";
+    if (n > 4) status = values[4] ?? "";
+  } else {
+    if (n > 1) name = values[1] ?? "";
+    if (n > 2) sub = values[2] ?? "";
+    if (n > 3) status = values[3] ?? "";
+  }
+  const accent = statusAccent(status);
+  let ring = "";
+  if (accent !== "") ring = `ring-2 ring-${accent}`;
+  let statusCls = "text-overlay0";
+  if (accent !== "") statusCls = `text-${accent}`;
+  let initial = "";
+  if (img === "" && name !== "") {
+    initial = Array.from(name)[0] ?? "";
+  }
+  return (
+    <div className="flex items-center gap-2">
+      {img !== "" ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={img}
+          alt=""
+          loading="lazy"
+          className={`h-10 w-10 rounded-full object-cover shrink-0 ${ring}`}
+        />
+      ) : (
+        <span
+          className={`h-10 w-10 rounded-full shrink-0 inline-flex items-center justify-center text-sm font-semibold bg-surface1 text-subtext0 ${ring}`}
+        >
+          {initial === "" ? "?" : initial}
+        </span>
+      )}
+      <div className="flex flex-col leading-tight min-w-0">
+        <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+          {name === "" ? "\u00a0" : name}
+        </span>
+        {n > 2 && (
+          <span className="text-xs text-gray-500 dark:text-gray-400">
+            {sub === "" ? "\u00a0" : sub}
+          </span>
+        )}
+        {n > 3 && (
+          <span className={`text-[10px] font-semibold uppercase tracking-wide ${statusCls}`}>
+            {status === "" ? "\u00a0" : status}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ActivityCell({ values }: { values: string[] }) {
+  const created = values[0] ?? "";
+  const updated = values[1] ?? "";
+  const deleted = values[2] ?? "";
+  const wrote =
+    created !== "" ||
+    (updated !== "" && updated !== created) ||
+    deleted !== "";
+  return (
+    <div className="flex flex-col leading-tight text-xs">
+      {created !== "" && (
+        <span className="text-overlay0">
+          Joined <span className="text-text font-medium">{mdDateHuman(created)}</span>
+        </span>
+      )}
+      {updated !== "" && updated !== created && (
+        <span className="text-overlay0">
+          Edited <span className="text-subtext0">{mdDateHuman(updated)}</span>
+        </span>
+      )}
+      {deleted !== "" && (
+        <span className="text-red font-semibold">
+          DELETED <span className="font-normal">{mdDateHuman(deleted)}</span>
+        </span>
+      )}
+      {!wrote && <>&nbsp;</>}
+    </div>
+  );
+}
+
+// One labelled control (or one composite group) in a form. `subWrap` adds
+// the wrapper div the master create form puts around each stacked input;
+// the edit rows and child rows render label+control back to back.
+function MdFormGroup({
+  field,
+  data,
+  formId,
+  options,
+  fkMap,
+  labelClass,
+  wrapClass,
+  subWrap,
+  inputClass,
+  tr,
+}: {
+  field: MdField;
+  data?: Record<string, string>;
+  formId?: string;
+  options?: MdOption[];
+  fkMap?: Map<string, MdOption[]>;
+  labelClass: string;
+  wrapClass: string;
+  subWrap: boolean;
+  inputClass: string;
+  tr?: Tr;
+}) {
+  if (field.computed) return null;
+  if (field.sub !== undefined && field.sub.length > 0) {
+    return (
+      <div className={wrapClass}>
+        {field.sub.map((s) => (
+          <SubFieldControl
+            key={s.name}
+            field={s}
+            value={data === undefined ? undefined : data[s.name]}
+            formId={formId}
+            fkMap={fkMap}
+            labelClass={labelClass}
+            subWrap={subWrap}
+            inputClass={inputClass}
+            tr={tr}
+          />
+        ))}
+      </div>
+    );
+  }
+  let opts = options;
+  if (opts === undefined && fkMap !== undefined) opts = fkMap.get(field.name);
+  return (
+    <div className={wrapClass}>
+      <label className={labelClass}>{formLabel(field, tr)}</label>
+      <MdFieldControl
+        field={field}
+        value={data === undefined ? undefined : data[field.name]}
+        formId={formId}
+        options={opts}
+        className={inputClass}
+      />
+    </div>
+  );
+}
+
+function hasSub(f: MdField): boolean {
+  if (f.sub === undefined) return false;
+  return f.sub.length > 0;
+}
+
+// The master create form wraps a composite in a vertical stack and each of
+// its parts in a plain div; every plain field keeps its bare grid cell.
+function formGridWrap(f: MdField): string {
+  if (hasSub(f)) return "flex flex-col gap-2";
+  return "";
+}
+
+// One composite sub control: its label plus its own input.
+function SubFieldControl({
+  field,
+  value,
+  formId,
+  fkMap,
+  labelClass,
+  subWrap,
+  inputClass,
+  tr,
+}: {
+  field: MdField;
+  value?: string;
+  formId?: string;
+  fkMap?: Map<string, MdOption[]>;
+  labelClass: string;
+  subWrap: boolean;
+  inputClass: string;
+  tr?: Tr;
+}) {
+  const body = (
+    <>
+      <label className={labelClass}>{formLabel(field, tr)}</label>
+      <MdFieldControl
+        field={field}
+        value={value}
+        formId={formId}
+        options={fkMap === undefined ? undefined : fkMap.get(field.name)}
+        className={inputClass}
+      />
+    </>
+  );
+  if (subWrap) return <div>{body}</div>;
+  return <>{body}</>;
+}
+
+function formLabel(field: MdField, tr?: Tr): string {
+  if (tr === undefined) return field.label;
+  return tr(field.label, field.label);
 }
 
 // webc's COL_TYPE_FK_SELECT option list: the live parents, plus a selected
@@ -302,15 +794,17 @@ function buildQueryState(config: MdConfig, sp: Query): QueryState {
   const raw = firstOf(sp, "q") ?? "";
   const qText = raw.length > 100 ? raw.slice(0, 100) : raw;
   const qcol = firstOf(sp, "qcol") ?? "";
-  const scoped =
-    raw.length > 0 && mdDisplayCols(config).some((c) => c.name === qcol)
-      ? qcol
-      : "";
+  const found = mdDisplayCols(config).find((c) => !c.sub && c.name === qcol);
+  let scoped = "";
+  if (raw.length > 0 && found !== undefined) scoped = mdBoxKey(found);
   return { terms, qText, scopedCol: scoped };
 }
 
 // md_child_query_row.h.tt: one search box per display column posting into
 // the empty #md-query-form anchor, plus the submit + clear buttons.
+// FK columns get a <select> whose option VALUES are labels (webc's search
+// compares the label, so a picked label is what the server must LIKE);
+// INPUT_SELECT columns get a datalist-backed input.
 function QueryRow({
   config,
   sp,
@@ -330,25 +824,17 @@ function QueryRow({
     <tr className="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900">
       <td className="pl-3 py-1">0</td>
       {mdDisplayCols(config).map((col) => {
-        const box = firstOf(sp, `q_${col.name}`);
-        const shown =
-          box !== null && box.length > 0
-            ? box
-            : scopedCol === col.name
-              ? qText
-              : "";
+        const boxKey = mdBoxKey(col);
+        const box = firstOf(sp, `q_${boxKey}`);
+        let shown = "";
+        if (box !== null && box.length > 0) {
+          shown = box;
+        } else if (scopedCol === boxKey) {
+          shown = qText;
+        }
         return (
-          <td key={col.name} className="pl-3 py-1">
-            <input
-              type="search"
-              name={`q_${col.name}`}
-              form="md-query-form"
-              data-md-qbox=""
-              defaultValue={shown}
-              placeholder={tr(col.label, col.label)}
-              aria-label={`${tr("Search", "Search")} ${tr(col.label, col.label)}`}
-              className="w-full px-1 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white"
-            />
+          <td key={boxKey} className="pl-3 py-1">
+            <QueryBox col={col} boxKey={boxKey} shown={shown} tr={tr} />
           </td>
         );
       })}
@@ -378,11 +864,99 @@ function QueryRow({
   );
 }
 
+const QUERY_BOX_CLS =
+  "w-full px-1 py-1.5 text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-800 dark:text-white";
+
+function QueryBox({
+  col,
+  boxKey,
+  shown,
+  tr,
+}: {
+  col: MdField;
+  boxKey: string;
+  shown: string;
+  tr: Tr;
+}) {
+  if (col.fk !== undefined && col.fk.cascade !== true) {
+    const options = masterFkOptions(col);
+    return (
+      <select
+        name={`q_${boxKey}`}
+        form="md-query-form"
+        data-md-qbox=""
+        defaultValue={shown}
+        aria-label={`Filter ${col.label}`}
+        className={QUERY_BOX_CLS}
+      >
+        <option value="">{col.label}</option>
+        {options.map((o) => (
+          <option key={o.id} value={o.label}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    );
+  }
+  if (col.inputSelect) {
+    const options = querySelectOptions(col);
+    return (
+      <>
+        <input
+          type="search"
+          name={`q_${boxKey}`}
+          form="md-query-form"
+          data-md-qbox=""
+          list={`qdl_${col.name}`}
+          defaultValue={shown}
+          placeholder={tr(col.label, col.label)}
+          aria-label={`${tr("Search", "Search")} ${tr(col.label, col.label)}`}
+          className={QUERY_BOX_CLS}
+        />
+        <datalist id={`qdl_${col.name}`}>
+          {options.map((o) => (
+            <option key={o.label} value={o.label} />
+          ))}
+        </datalist>
+      </>
+    );
+  }
+  return (
+    <input
+      type="search"
+      name={`q_${boxKey}`}
+      form="md-query-form"
+      data-md-qbox=""
+      defaultValue={shown}
+      placeholder={queryPlaceholder(col, tr)}
+      aria-label={`${tr("Search", "Search")} ${tr(col.label, col.label)}`}
+      className={QUERY_BOX_CLS}
+    />
+  );
+}
+
+// The composite box is labelled after its first part (md_cell_part_label),
+// every other box after its own label.
+function queryPlaceholder(col: MdField, tr: Tr): string {
+  if (col.sub !== undefined && col.sub.length > 1) {
+    const first = col.sub[0].label;
+    return tr(first, first);
+  }
+  return tr(col.label, col.label);
+}
+
+// Suggestions for an INPUT_SELECT box: its choices (a plain INPUT_SELECT
+// with no choices shows the stored values webc collects at load time).
+function querySelectOptions(col: MdField): MdOption[] {
+  if (col.choices === undefined) return [];
+  return col.choices.map((c) => ({ id: choiceValue(c), label: choiceLabel(c) }));
+}
+
 // ---- master rows ---------------------------------------------------------
 
-function loadFkOptions(config: MdConfig): Map<string, MdOption[]> {
+function loadFkOptions(fields: MdField[]): Map<string, MdOption[]> {
   const map = new Map<string, MdOption[]>();
-  for (const f of config.fields) {
+  for (const f of mdLeafFields(fields)) {
     if (f.fk) map.set(f.name, masterFkOptions(f));
   }
   return map;
@@ -417,7 +991,7 @@ function MasterRow({
         <td className="pl-3 py-1 text-gray-700 dark:text-gray-200">{index}</td>
         {display.map((c) => (
           <td key={c.name} className="pl-3 py-1 text-gray-700 dark:text-gray-200">
-            {row.data[c.name]}
+            <MdCell field={c} row={row} fkOptions={fkOptions} />
           </td>
         ))}
         <td className="pl-3 py-1 whitespace-nowrap">
@@ -507,18 +1081,17 @@ function MasterRow({
               className="flex flex-wrap gap-3 items-end"
             >
               {config.fields.map((f) => (
-                <div key={f.name} className="flex flex-col gap-1 min-w-35">
-                  <label className="text-sm text-gray-500 dark:text-gray-400">
-                    {f.label}
-                  </label>
-                  <MdFieldControl
-                    field={f}
-                    value={row.data[f.name] ?? ""}
-                    formId={editFormId}
-                    options={fkOptions.get(f.name)}
-                    className={INPUT_SM_FLEX}
-                  />
-                </div>
+                <MdFormGroup
+                  key={f.name}
+                  field={f}
+                  data={row.data}
+                  formId={editFormId}
+                  fkMap={fkOptions}
+                  labelClass="text-sm text-gray-500 dark:text-gray-400"
+                  wrapClass="flex flex-col gap-1 min-w-35"
+                  subWrap={false}
+                  inputClass={INPUT_SM_FLEX}
+                />
               ))}
               <button
                 type="submit"
@@ -691,19 +1264,21 @@ function ChildRowExtras({
   className: string;
 }) {
   const childWrite = mdChildWrite(child);
-  if (!childWrite || !child.codeField) return null;
+  if (!childWrite) return null;
   return (
     <>
-      <input
-        form={formId}
-        name={child.codeField.name}
-        type="text"
-        required={child.codeField.required}
-        defaultValue={codeValue}
-        placeholder={child.codeField.label}
-        aria-label={child.codeField.label}
-        className={className}
-      />
+      {child.codeField !== null && (
+        <input
+          form={formId}
+          name={child.codeField.name}
+          type="text"
+          required={child.codeField.required}
+          defaultValue={codeValue}
+          placeholder={child.codeField.label}
+          aria-label={child.codeField.label}
+          className={className}
+        />
+      )}
       <FkSelect
         name={child.fkColumn}
         options={fkOptions}
@@ -718,23 +1293,69 @@ function ChildRowExtras({
   );
 }
 
+// One child form cell: computed columns stay empty, composites stack their
+// labelled parts, plain columns are the bare input (md_child_add_row /
+// md_child_rows).
+function ChildFieldCell({
+  field,
+  formId,
+  data,
+  fkMap,
+}: {
+  field: MdField;
+  formId: string;
+  data?: Record<string, string>;
+  fkMap?: Map<string, MdOption[]>;
+}) {
+  if (field.computed) return null;
+  if (hasSub(field)) {
+    return (
+      <div className="flex flex-col gap-1">
+        {field.sub?.map((s) => (
+          <SubFieldControl
+            key={s.name}
+            field={s}
+            value={data === undefined ? undefined : data[s.name]}
+            formId={formId}
+            fkMap={fkMap}
+            labelClass="block text-xs text-gray-500 dark:text-gray-400"
+            subWrap={false}
+            inputClass={INPUT_SM}
+          />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <MdFieldControl
+      field={field}
+      value={data === undefined ? undefined : data[field.name]}
+      formId={formId}
+      options={fkMap === undefined ? undefined : fkMap.get(field.name)}
+      className={INPUT_SM}
+    />
+  );
+}
+
 // md_child_add_row.h.tt — hidden until the tab's + button is pressed.
 // (No tr() here: webc's plain-input branch carries no labels.)
 function ChildAddRow({
   child,
   masterId,
   fkOptions,
+  displayFk,
 }: {
   child: MdChild;
   masterId: string;
   fkOptions: MdOption[];
+  displayFk: Map<string, MdOption[]>;
 }) {
   const formId = `mdf-a-${child.table}-${masterId}`;
   return (
     <tr className="md-add-row hidden">
       {child.columns.map((c) => (
         <td key={c.name} className="p-1">
-          <MdFieldControl field={c} formId={formId} className={INPUT_SM} />
+          <ChildFieldCell field={c} formId={formId} fkMap={displayFk} />
         </td>
       ))}
       <td className="p-1">
@@ -780,6 +1401,7 @@ function ChildRowPair({
   row,
   showDeleted,
   fkOptions,
+  displayFk,
 }: {
   config: MdConfig;
   child: MdChild;
@@ -787,6 +1409,7 @@ function ChildRowPair({
   row: MdRow;
   showDeleted: boolean;
   fkOptions: MdOption[];
+  displayFk: Map<string, MdOption[]>;
 }) {
   const formId = `mdf-e-${child.table}-${row.id}`;
   const rowCls = showDeleted
@@ -797,7 +1420,7 @@ function ChildRowPair({
       <tr className={rowCls} data-row-id={row.id}>
         {child.columns.map((c) => (
           <td key={c.name} className="pl-3 py-1 text-sm text-gray-700 dark:text-gray-200">
-            {row.data[c.name]}
+            <MdCell field={c} row={row} fkOptions={displayFk} />
           </td>
         ))}
         <td className="p-1 whitespace-nowrap">
@@ -864,11 +1487,11 @@ function ChildRowPair({
       <tr className="md-edit-row hidden">
         {child.columns.map((c) => (
           <td key={c.name} className="p-1">
-            <MdFieldControl
+            <ChildFieldCell
               field={c}
-              value={row.data[c.name]}
               formId={formId}
-              className={INPUT_SM}
+              data={row.data}
+              fkMap={displayFk}
             />
           </td>
         ))}
@@ -946,6 +1569,7 @@ function ChildTab({
   const rows = loadChildRows(child, masterId, info, showDeleted);
   const childWrite = mdChildWrite(child);
   const fkOptions = childWrite ? childFkOptions(child, masterId) : [];
+  const displayFk = loadFkOptions(child.columns);
   const container = `mc-tbody-${child.table}-${masterId}`;
   const addFormId = `mdf-a-${child.table}-${masterId}`;
 
@@ -960,7 +1584,12 @@ function ChildTab({
       <table className="w-full text-left border-collapse text-sm">
         <ChildTabHead child={child} tr={tr} />
         <tbody id={container}>
-          <ChildAddRow child={child} masterId={masterId} fkOptions={fkOptions} />
+          <ChildAddRow
+            child={child}
+            masterId={masterId}
+            fkOptions={fkOptions}
+            displayFk={displayFk}
+          />
           {rows.length === 0 ? (
             <tr>
               <td
@@ -980,6 +1609,7 @@ function ChildTab({
                 row={row}
                 showDeleted={showDeleted}
                 fkOptions={fkOptions}
+                displayFk={displayFk}
               />
             ))
           )}
@@ -1039,7 +1669,7 @@ async function MasterFragment({
   );
   const rows = mdLoadMasters(config, info, showDeleted, terms);
   const { tr } = await getI18n();
-  const fkOptions = loadFkOptions(config);
+  const fkOptions = loadFkOptions(config.fields);
   const display = mdDisplayCols(config);
 
   return (
@@ -1123,7 +1753,7 @@ async function MasterFullPage({
   const trashTotal = config.softDelete ? mdCount(config, true, []) : 0;
   const rows = mdLoadMasters(config, info, showDeleted, terms);
   const { tr } = await getI18n();
-  const fkOptions = loadFkOptions(config);
+  const fkOptions = loadFkOptions(config.fields);
   const display = mdDisplayCols(config);
   const searchActive = mdSearchOn(terms);
   const editable = !config.readOnly && !config.createOnly;
@@ -1133,18 +1763,20 @@ async function MasterFullPage({
       <div id="mc-root" className="max-w-full mx-auto">
         {config.softDelete && (
           <div className="mb-2 inline-flex text-sm border border-gray-200 dark:border-gray-700 divide-x divide-gray-200 dark:divide-gray-700">
-            <a
-              href={config.path}
-              title="Plain list of live rows"
-              className={
-                "px-2 py-1.5 font-medium " +
-                (showDeleted
-                  ? "text-subtext0 hover:text-text hover:bg-surface0"
-                  : "bg-blue text-onbase")
-              }
-            >
-              Live
-            </a>
+            {!config.noLive && (
+              <a
+                href={config.path}
+                title="Plain list of live rows"
+                className={
+                  "px-2 py-1.5 font-medium " +
+                  (showDeleted
+                    ? "text-subtext0 hover:text-text hover:bg-surface0"
+                    : "bg-blue text-onbase")
+                }
+              >
+                Live
+              </a>
+            )}
             <a
               href={`${config.path}?deleted=1`}
               title="Soft-deleted rows - restore or leave them here"
@@ -1177,7 +1809,7 @@ async function MasterFullPage({
         {/* webc: !read_only && !no_create && !show_deleted — no_create is
             set only by orders.c, which is outside these configs, so the
             gate is just !readOnly (createOnly pages still get the form). */}
-        {!config.readOnly && !showDeleted && (
+        {!config.readOnly && config.noCreate !== true && !showDeleted && (
           <form
             method="POST"
             action={`${config.crudPath}/create?redirect=${config.path}`}
@@ -1192,16 +1824,16 @@ async function MasterFullPage({
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
               {config.fields.map((f) => (
-                <div key={f.name}>
-                  <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
-                    {tr(f.label, f.label)}
-                  </label>
-                  <MdFieldControl
-                    field={f}
-                    options={fkOptions.get(f.name)}
-                    className={INPUT}
-                  />
-                </div>
+                <MdFormGroup
+                  key={f.name}
+                  field={f}
+                  fkMap={fkOptions}
+                  labelClass="block text-sm text-gray-600 dark:text-gray-300 mb-1"
+                  wrapClass={formGridWrap(f)}
+                  subWrap={hasSub(f)}
+                  inputClass={INPUT}
+                  tr={tr}
+                />
               ))}
             </div>
             <div className="flex items-center gap-3 justify-end">

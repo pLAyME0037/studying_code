@@ -277,6 +277,16 @@ function detailPage404(request: NextRequest): Response | null {
 // child must be a registered child of that page and the master id valid.
 const MD_CHILDREN: Record<string, readonly string[]> = {
   "/pos/provinces": ["districts", "communes", "villages"],
+  "/pos/categories": ["products"],
+  "/pos/products": ["product_variants", "inventory_stocks", "product_images"],
+  "/pos/stocks": ["stock_ledger"],
+  "/pos/orders": ["order_items", "payments", "deliveries"],
+  "/pos/customers": ["users", "customer_interactions"],
+  "/pos/staff": ["cash"],
+  "/pos/org": ["users"],
+  "/pos/roles": ["role_permissions", "user_roles"],
+  "/pos/users": ["user_roles", "customer_interactions"],
+  "/pos/i18n": ["translations"],
 };
 
 function fragmentChild404(request: NextRequest): Response | null {
