@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/stocks.c md_stocks_columns + serve_pos_stocks (the Ledger child
 // tab) + create_pos_stock/update_pos_stock/soft_delete_pos_stock. Rows are
@@ -15,9 +16,7 @@ export const MD_STOCKS: MdConfig = {
   fields: [
     {
       name: "product_id",
-      label: "Product",
-      display: true,
-      required: true,
+      label: "Product", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name FROM products WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -27,9 +26,7 @@ export const MD_STOCKS: MdConfig = {
     },
     {
       name: "org_unit_id",
-      label: "Location",
-      display: true,
-      required: true,
+      label: "Location", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -39,8 +36,7 @@ export const MD_STOCKS: MdConfig = {
     },
     {
       name: "variant_id",
-      label: "Variant",
-      display: true,
+      label: "Variant", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, variant_name FROM product_variants WHERE deleted_at IS NULL " +
@@ -49,17 +45,16 @@ export const MD_STOCKS: MdConfig = {
         labelCol: "variant_name",
       },
     },
-    { name: "quantity", label: "In Stock", display: true, num: true, required: true },
+    { name: "quantity", label: "In Stock", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       // MD_STACK("Thresholds", min_threshold, max_threshold) — both COL_TYPE_NUM
       name: "thresholds",
-      label: "Thresholds",
-      display: true,
+      label: "Thresholds", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Thresholds",
       sub: [
-        { name: "min_threshold", label: "Min Alert", num: true, required: true },
-        { name: "max_threshold", label: "Max Stock", num: true, required: true },
+        { name: "min_threshold", label: "Min Alert", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "max_threshold", label: "Max Stock", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
   ],
@@ -76,10 +71,10 @@ export const MD_STOCKS: MdConfig = {
       softDelete: true,
       codeField: null,
       columns: [
-        { name: "reference_type", label: "Type", display: true, required: true },
-        { name: "reference_id", label: "Ref", display: true },
-        { name: "quantity_change", label: "Change", display: true, num: true, required: true },
-        { name: "balance_after", label: "Balance", display: true, num: true, required: true },
+        { name: "reference_type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "reference_id", label: "Ref", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "quantity_change", label: "Change", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "balance_after", label: "Balance", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql: "SELECT id, id FROM inventory_stocks WHERE id = ?;",
       fkTable: "inventory_stocks",

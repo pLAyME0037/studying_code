@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/order_items.c create_order_item/update_order_item + the
 // md_pos_order_item_columns shape declared in src/pos/orders.c.
@@ -16,9 +17,7 @@ export const MD_ORDER_ITEMS: MdConfig = {
   fields: [
     {
       name: "product_id",
-      label: "Product",
-      display: true,
-      required: true,
+      label: "Product", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name FROM products WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -28,8 +27,7 @@ export const MD_ORDER_ITEMS: MdConfig = {
     },
     {
       name: "variant_id",
-      label: "Variant",
-      display: true,
+      label: "Variant", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, variant_name FROM product_variants WHERE deleted_at IS NULL " +
@@ -40,14 +38,13 @@ export const MD_ORDER_ITEMS: MdConfig = {
     },
     {
       name: "line",
-      label: "Line",
-      display: true,
+      label: "Line", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Line",
       sub: [
-        { name: "unit_price", label: "Unit", num: true, required: true },
-        { name: "quantity", label: "Qty", num: true, required: true },
-        { name: "total_line", label: "Total", num: true, required: true },
+        { name: "unit_price", label: "Unit", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "quantity", label: "Qty", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "total_line", label: "Total", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
   ],

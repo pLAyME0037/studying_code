@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/categories.c md_categories_columns + serve_pos_categories (the
 // Products child tab) + create_category/update_category/soft_delete_category.
@@ -13,12 +14,11 @@ export const MD_CATEGORIES: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "cat_code", label: "Code", display: true, required: true },
-    { name: "name", label: "Name", display: true, required: true },
+    { name: "cat_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "parent_id",
-      label: "Parent",
-      display: true,
+      label: "Parent", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -28,7 +28,7 @@ export const MD_CATEGORIES: MdConfig = {
     },
     // webc COL_TYPE_DATE + .computed: rendered in the list, never a form
     // input (DATE is never required).
-    { name: "created_at", label: "Created", display: true, date: true, computed: true },
+    { name: "created_at", label: "Created", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED },
   ],
   children: [
     {
@@ -43,28 +43,26 @@ export const MD_CATEGORIES: MdConfig = {
       softDelete: true,
       codeField: null,
       columns: [
-        { name: "name", label: "Product", display: true, required: true },
+        { name: "name", label: "Product", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
         {
           name: "codes",
-          label: "Codes",
-          display: true,
+          label: "Codes", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Codes",
           sub: [
-            { name: "sku", label: "SKU", required: true },
-            { name: "barcode", label: "Barcode" },
+            { name: "sku", label: "SKU", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "barcode", label: "Barcode", flags: MdCol.TEXT },
           ],
         },
         {
           name: "prices",
-          label: "Prices",
-          display: true,
+          label: "Prices", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Prices",
           sub: [
-            { name: "base_price", label: "Base Price", num: true, required: true },
-            { name: "cost_price", label: "Cost Price", num: true, required: true },
-            { name: "tax_rate", label: "Tax Rate", num: true, required: true },
+            { name: "base_price", label: "Base Price", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "cost_price", label: "Cost Price", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "tax_rate", label: "Tax Rate", flags: MdCol.NUM | MdCol.REQUIRED },
           ],
         },
       ],

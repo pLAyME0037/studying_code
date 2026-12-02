@@ -1,4 +1,5 @@
 import type { MdChoice, MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/alerts.c md_alerts_columns + serve_pos_alerts +
 // create_alert/update_alert/soft_delete_alert.
@@ -20,8 +21,7 @@ export const MD_ALERTS: MdConfig = {
   fields: [
     {
       name: "user_id",
-      label: "User",
-      display: true,
+      label: "User", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         // users.name is the 0003 GENERATED TRIM(first..last) label.
         optionsSql:
@@ -32,8 +32,7 @@ export const MD_ALERTS: MdConfig = {
     },
     {
       name: "order_id",
-      label: "Order",
-      display: true,
+      label: "Order", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, order_number FROM orders WHERE deleted_at IS NULL ORDER BY order_number ASC;",
@@ -41,29 +40,26 @@ export const MD_ALERTS: MdConfig = {
         labelCol: "order_number",
       },
     },
-    { name: "alert_type", label: "Type", display: true, required: true },
+    { name: "alert_type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "status",
-      label: "Status",
-      display: true,
+      label: "Status", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Status",
       sub: [
         {
           name: "is_seen",
-          label: "Seen",
-          required: true,
+          label: "Seen", flags: MdCol.TEXT | MdCol.REQUIRED,
           choices: FLAG_CHOICES,
         },
         {
           name: "is_sent",
-          label: "Sent",
-          required: true,
+          label: "Sent", flags: MdCol.TEXT | MdCol.REQUIRED,
           choices: FLAG_CHOICES,
         },
       ],
     },
-    { name: "raw_payload", label: "Payload", display: true, required: true },
+    { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   // alerts.c alrt_fields/alrt_opt_fields + create_alert bind order

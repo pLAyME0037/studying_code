@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/roles.c md_roles_columns + serve_pos_roles (children) +
 // create_role/update_role/soft_delete_role/restore_role.
@@ -18,12 +19,11 @@ export const MD_ROLES: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "role_code", label: "Code", display: true, required: true },
-    { name: "role_name", label: "Name", display: true, required: true },
+    { name: "role_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "role_name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "org_unit_id",
-      label: "Org",
-      display: true,
+      label: "Org", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -31,7 +31,7 @@ export const MD_ROLES: MdConfig = {
         labelCol: "ou_name",
       },
     },
-    { name: "description", label: "Description", display: true },
+    { name: "description", label: "Description", flags: MdCol.TEXT | MdCol.DISPLAY },
   ],
   children: [
     {
@@ -48,9 +48,7 @@ export const MD_ROLES: MdConfig = {
       columns: [
         {
           name: "permission_id",
-          label: "Permission",
-          display: true,
-          required: true,
+          label: "Permission", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, perm_name FROM permissions WHERE deleted_at IS NULL ORDER BY perm_name ASC;",
@@ -60,10 +58,7 @@ export const MD_ROLES: MdConfig = {
         },
         {
           name: "created_at",
-          label: "Granted",
-          display: true,
-          date: true,
-          computed: true,
+          label: "Granted", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
         },
       ],
       fkOptionsSql: "SELECT id, role_name FROM roles WHERE id = ?;",
@@ -84,9 +79,7 @@ export const MD_ROLES: MdConfig = {
       columns: [
         {
           name: "user_id",
-          label: "User",
-          display: true,
-          required: true,
+          label: "User", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, name FROM users WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -96,10 +89,7 @@ export const MD_ROLES: MdConfig = {
         },
         {
           name: "created_at",
-          label: "Linked",
-          display: true,
-          date: true,
-          computed: true,
+          label: "Linked", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
         },
       ],
       fkOptionsSql: "SELECT id, role_name FROM roles WHERE id = ?;",
@@ -138,9 +128,7 @@ export const MD_ROLE_PERMISSIONS: MdConfig = {
   fields: [
     {
       name: "permission_id",
-      label: "Permission",
-      display: true,
-      required: true,
+      label: "Permission", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, perm_name FROM permissions WHERE deleted_at IS NULL ORDER BY perm_name ASC;",
@@ -150,10 +138,7 @@ export const MD_ROLE_PERMISSIONS: MdConfig = {
     },
     {
       name: "created_at",
-      label: "Granted",
-      display: true,
-      date: true,
-      computed: true,
+      label: "Granted", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
     },
   ],
   children: [],
@@ -185,9 +170,7 @@ export const MD_ROLE_MEMBERS: MdConfig = {
   fields: [
     {
       name: "user_id",
-      label: "User",
-      display: true,
-      required: true,
+      label: "User", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name FROM users WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -197,10 +180,7 @@ export const MD_ROLE_MEMBERS: MdConfig = {
     },
     {
       name: "created_at",
-      label: "Linked",
-      display: true,
-      date: true,
-      computed: true,
+      label: "Linked", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
     },
   ],
   children: [],

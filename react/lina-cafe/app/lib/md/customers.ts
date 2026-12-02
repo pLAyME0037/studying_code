@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 import { MD_USERS } from "./users";
 
 // src/pos/customers.c md_customers_columns + serve_pos_customers (children
@@ -19,9 +20,7 @@ export const MD_CUSTOMERS: MdConfig = {
     //       .fk_where = "category = 'CUSTOMER_TYPE'", .nullable = false)
     {
       name: "customer_type_dict_id",
-      label: "Tier",
-      display: true,
-      required: true,
+      label: "Tier", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, label FROM dictionaries WHERE category = 'CUSTOMER_TYPE' AND deleted_at IS NULL ORDER BY label ASC;",
@@ -30,10 +29,10 @@ export const MD_CUSTOMERS: MdConfig = {
       },
     },
     // MD_FIELD("loyalty_points", "Points", COL_TYPE_NUM, .nullable = false)
-    { name: "loyalty_points", label: "Points", display: true, num: true, required: true },
+    { name: "loyalty_points", label: "Points", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
     // MD_FIELD("created_at", "Since", COL_TYPE_DATE, .nullable = false,
     //          .computed = 1)
-    { name: "created_at", label: "Since", display: true, date: true, computed: true },
+    { name: "created_at", label: "Since", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED },
   ],
   children: [
     {
@@ -66,8 +65,7 @@ export const MD_CUSTOMERS: MdConfig = {
       columns: [
         {
           name: "user_id",
-          label: "User",
-          display: true,
+          label: "User", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             optionsSql:
               "SELECT id, name FROM users WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -77,13 +75,12 @@ export const MD_CUSTOMERS: MdConfig = {
         },
         {
           name: "event",
-          label: "Event",
-          display: true,
+          label: "Event", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Event",
           sub: [
-            { name: "interaction_type", label: "Kind", required: true },
-            { name: "raw_payload", label: "Payload", required: true },
+            { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
       ],

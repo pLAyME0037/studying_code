@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/product_images.c create_product_image/update_product_image —
 // rows live in the /pos/products Pictures child tab (product_id rides the
@@ -16,14 +17,12 @@ export const MD_PRODUCT_IMAGES: MdConfig = {
   fields: [
     {
       name: "kind",
-      label: "Type",
-      display: true,
-      required: true,
+      label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED,
       choices: ["MAIN", "GALLERY", "DETAIL", "PACKAGE"],
     },
-    { name: "name", label: "Name", display: true },
-    { name: "image", label: "Picture", display: true, img: true, required: true },
-    { name: "sort_order", label: "Order", display: true, num: true, required: true },
+    { name: "name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "image", label: "Picture", flags: MdCol.IMG | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "sort_order", label: "Order", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   // pim_fields[] = { kind, image } + pim_opt_fields[] = { name, sort_order,

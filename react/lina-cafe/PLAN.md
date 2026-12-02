@@ -168,6 +168,61 @@ public/      # static assets (js/ ported to tiny client components where needed)
    - one unreproduced anomaly: a single staff1 403 (18/18 retests + 8
      parallel green; no cache in the gate — exact cause unknown).
 
+7. **17 POS admin views + `/pos/sale`** ✅ (build green, lint 0 errors/9 img
+   warnings, full HTTP smoke):
+   - **Engine extension** (`app/lib/master-child.ts`): field kinds date/img/
+     computed/hidden/sql/choices/inputSelect/num + `style`/`sub` composites
+     (stack/avatar/activity) + `boxKey` stacked query boxes + `fk.cascade`;
+     `MdWrite` gained `insertNull`/`defaults`/`updateCols`/`insertSql`/
+     `updateSql`; `MdConfig` gained `noCreate`/`noLive`; child writes share
+     one route; FK/date/choice/avatar/activity cell renderers; id-code and
+     numeric-choice form inputs (webc posts the label, lina posts the value
+     — same stored row, see deviations).
+   - **Configs**: `app/lib/md/{categories,products,variants,stocks,
+     product-images,orders,order-items,payments,deliveries,shifts,
+     customers,staff,org,roles,permissions,i18n,config,alerts,finance,audit,
+     users}.ts`, registry merged once in `master-child.ts` (23 tables;
+     `role_members` is a tab under roles, not a table key).
+   - **Routes**: `/pos/{categories,products,stocks,orders,shifts,customers,
+     staff,org,roles,permissions,i18n,config,alerts,finance,audit,users}`
+     pages + every create/update/delete/restore handler. `variants`,
+     `product_images`, `order_items`, `payments`, `deliveries`,
+     `role_permissions`, `role_members`, `translations` are child-only (no
+     standalone page) and load through `?child=&master=&fragment=1`.
+     `proxy.ts` `PERM_RULES` covers all 17 paths, `MD_CHILDREN` all child
+     tabs, and GET fragment 404s happen pre-shell.
+   - **Geo cascade** (perf fix, the 45 MB page): `app/lib/geo-actions.ts` +
+     `app/ui/geo-picker.tsx` replace webc's inline `data-geo` island.
+     Ancestors (provinces/districts/communes) are fetched once per page via a
+     server action; villages only for the commune the cashier opens; the
+     edit form SSR-renders the stored village label and its 3-id chain (no
+     per-row chain round-trip). `/pos/users` went **45 MB → 755 KB** (webc
+     541 KB; the rest is RSC flight data).
+   - **`/pos/sale`** (`app/pos/sale/{page.tsx,sale-form.tsx,actions.ts}`):
+     variant-level unit list, four cascading facet filters (each facet's
+     options derive from units passing the other facets), qty lines (≤64),
+     live total. POST re-prices every line from the DB (`base_price +
+     price_delta`, cost from products — the form only names units) and runs
+     one transaction: `orders` + one `order_items` per line, pooled stock
+     decrement preferring the session branch (≤16 rows/line) with a 4-dp
+     `stock_ledger` row each, and a `CASH`/`COMPLETED` payment; then 303
+     `/pos/orders`. Smoke: 2 × 718.00 → order 1436, item 1436, ledger −2
+     (balance 21), payment 1436, number `POS-261202-…`; test rows removed
+     and stock restored.
+   - **Parity** (webc :8080 vs lina :3100, 16 engine pages): thead labels,
+     query-box columns, tab sets and master action paths match. Remaining
+     raw-HTML diffs: lina emits `№` where webc emits `&numero;` (identical
+     render), and React writes `&amp;` inside users' `name="q_Type &amp;
+     Gender"` where webc writes a raw `&` (parsed name identical). Orders had
+     a create marker only because webc renders child add forms eagerly —
+     lazy tabs, expected.
+   - **Deviations kept**: numeric choice values posted instead of labels;
+     lazy child tabs; child FK posted in the body (webc posts the wrong
+     parent); cascade lazily fetched; webc quirks reproduced on purpose
+     (`product_images` update keeps the stored file when the file part is
+     empty; a category may pick itself as parent).
+   - `finance`/`audit` are read-only, verified against `finance.c`/`audit.c`.
+
 ### Post-slice-6 fixes (2026-11-28, from the user's dev console)
 
 - **footer position**: webc emits `<footer>` INSIDE `<main>` (the
@@ -237,5 +292,5 @@ public/      # static assets (js/ ported to tiny client components where needed)
 
 ## Out of scope (phase 1)
 
-POS CRUD engine, reports, geo cascade pages, `/version`, `/people`, `/lang` full page,
+Reports beyond the 17 admin views, `/version`, `/people`, `/lang` full page,
 mysql/postgres drivers (sqlite only), HTTPS/fork/process model (Next owns the server).

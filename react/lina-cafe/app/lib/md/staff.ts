@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/staff.c md_staff_columns + serve_pos_staff (cash "Shifts" child)
 // + create_staff_member/update_staff_member/soft_delete_staff_member
@@ -14,22 +15,20 @@ export const MD_STAFF: MdConfig = {
   createOnly: false,
   fields: [
     // MD_FIELD("staff_code", "Code", COL_TYPE_TEXT, .nullable = false)
-    { name: "staff_code", label: "Code", display: true, required: true },
+    { name: "staff_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     // MD_COMPOSITE("Name", style=stack, computed=1) whose one sub-column is
     // a read_sql scalar over the linked user. Kept named "name" so the
     // SELECT/search expression stays md_col_sql-identical; the composite
     // itself carries no webc name, so its box keys off the label.
     {
       name: "staff_name",
-      label: "Name",
-      display: true,
+      label: "Name", flags: MdCol.COMPOSITE | MdCol.DISPLAY | MdCol.COMPUTED,
       style: "stack",
-      computed: true,
       boxKey: "Name",
       sub: [
         {
           name: "name",
-          label: "Name",
+          label: "Name", flags: MdCol.TEXT,
           sql: "(SELECT u.name FROM users u WHERE u.id = staff.user_id)",
         },
       ],
@@ -37,9 +36,7 @@ export const MD_STAFF: MdConfig = {
     // MD_FK("user_id", "User", "users", "name", .nullable = false)
     {
       name: "user_id",
-      label: "User",
-      display: true,
-      required: true,
+      label: "User", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name FROM users WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -52,10 +49,7 @@ export const MD_STAFF: MdConfig = {
     // FK branch; md_col_load_options caps INPUT_SELECT at 200 suggestions.
     {
       name: "org_unit_id",
-      label: "Org",
-      display: true,
-      required: true,
-      inputSelect: true,
+      label: "Org", flags: MdCol.INPUT_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC LIMIT 200;",
@@ -67,8 +61,7 @@ export const MD_STAFF: MdConfig = {
     //       .fk_where = "category = 'STAFF_TYPE'", .nullable = true)
     {
       name: "staff_type_dict_id",
-      label: "Role",
-      display: true,
+      label: "Role", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, label FROM dictionaries WHERE category = 'STAFF_TYPE' AND deleted_at IS NULL ORDER BY label ASC;",
@@ -77,9 +70,9 @@ export const MD_STAFF: MdConfig = {
       },
     },
     // MD_FIELD("hire_date", "Hired", COL_TYPE_DATE, .nullable = true)
-    { name: "hire_date", label: "Hired", display: true, date: true },
+    { name: "hire_date", label: "Hired", flags: MdCol.DATE | MdCol.DISPLAY },
     // MD_FIELD("salary", "Salary", COL_TYPE_NUM, .nullable = true)
-    { name: "salary", label: "Salary", display: true, num: true },
+    { name: "salary", label: "Salary", flags: MdCol.NUM | MdCol.DISPLAY },
   ],
   children: [
     {
@@ -97,9 +90,7 @@ export const MD_STAFF: MdConfig = {
       columns: [
         {
           name: "org_unit_id",
-          label: "Org",
-          display: true,
-          required: true,
+          label: "Org", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -107,20 +98,19 @@ export const MD_STAFF: MdConfig = {
             labelCol: "ou_name",
           },
         },
-        { name: "status", label: "Status", display: true, required: true },
+        { name: "status", label: "Status", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
         {
           name: "cash",
-          label: "Cash",
-          display: true,
+          label: "Cash", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Cash",
           sub: [
-            { name: "opening_cash", label: "Opening", num: true, required: true },
-            { name: "closing_cash", label: "Closing", num: true },
-            { name: "expected_cash", label: "Expected", num: true },
+            { name: "opening_cash", label: "Opening", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "closing_cash", label: "Closing", flags: MdCol.NUM },
+            { name: "expected_cash", label: "Expected", flags: MdCol.NUM },
           ],
         },
-        { name: "notes", label: "Notes", display: true },
+        { name: "notes", label: "Notes", flags: MdCol.TEXT | MdCol.DISPLAY },
       ],
       fkOptionsSql: "SELECT id, staff_code FROM staff WHERE id = ?;",
       fkTable: "staff",

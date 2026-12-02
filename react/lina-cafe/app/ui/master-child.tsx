@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { AdminChrome } from "./admin-chrome";
+import { GeoPicker } from "./geo-picker";
 import { Pagination } from "./pagination";
 import { getI18n } from "@/app/lib/i18n";
 import { idValid } from "@/app/lib/crud";
@@ -9,6 +10,7 @@ import {
   type MdChoice,
   type MdConfig,
   type MdField,
+  type MdGeoChain,
   type MdOption,
   type MdRow,
   type MdSearchTerm,
@@ -17,6 +19,7 @@ import {
   childFkOptions,
   childInfo,
   fkFallbackLabel,
+  geoChainFor,
   loadChildRows,
   masterFkOptions,
   mdBuildSearch,
@@ -36,6 +39,7 @@ import {
   pageFragmentRequested,
   pageInfoFinish,
 } from "@/app/lib/paging";
+import { MdCol, mdHas, mdKind } from "@/app/lib/md-flags";
 
 // display/component/master_child.h.tt + md_child_{tab,rows,add_row,
 // query_row}.h.tt — the master/detail list page. Every class string below
@@ -234,12 +238,35 @@ function MdFieldControl({
   options?: MdOption[];
   className: string;
 }) {
+  if (mdHas(field.flags, MdCol.FK_CASCADE)) {
+    // fk_cascade: the four-level geo picker replaces the single select and
+    // ships only the stored village + its chain (webc master_child.h.tt
+    // line 493); the ancestor lists arrive once per page.
+    let storedLabel = "";
+    let chain: MdGeoChain | null = null;
+    if (value !== undefined && value !== "") {
+      storedLabel = fkFallbackLabel(field, value);
+      chain = geoChainFor(value);
+    }
+    return (
+      <GeoPicker
+        name={field.name}
+        formId={formId}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
+        defaultValue={value}
+        defaultLabel={storedLabel}
+        defaultChain={chain}
+        className={className}
+      />
+    );
+  }
   if (field.fk) {
     return (
       <FkSelect
         name={field.name}
         options={options ?? []}
-        required={field.required}
+        nullable={!mdHas(field.flags, MdCol.REQUIRED)}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
         value={value}
         formId={formId}
         ariaLabel={field.label}
@@ -253,7 +280,7 @@ function MdFieldControl({
       <select
         name={field.name}
         form={formId}
-        required={field.required}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
         defaultValue={choiceDefault(field, value)}
         className={className}
       >
@@ -265,23 +292,24 @@ function MdFieldControl({
       </select>
     );
   }
-  if (field.img) {
+  const kind = mdKind(field.flags);
+  if (kind === MdCol.IMG) {
     return <ImgInput field={field} value={value} formId={formId} />;
   }
-  if (field.inputSelect) {
+  if (kind === MdCol.INPUT_SELECT) {
     return (
       <input
         name={field.name}
         form={formId}
         type="text"
         list={`qdl_${field.name}`}
-        required={field.required}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
         defaultValue={value}
         className={className}
       />
     );
   }
-  if (field.date) {
+  if (kind === MdCol.DATE) {
     return (
       <input
         name={field.name}
@@ -292,14 +320,14 @@ function MdFieldControl({
       />
     );
   }
-  if (field.num) {
+  if (kind === MdCol.NUM) {
     return (
       <input
         name={field.name}
         form={formId}
         type="number"
         step="any"
-        required={field.required}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
         defaultValue={value}
         className={className}
       />
@@ -310,7 +338,7 @@ function MdFieldControl({
       name={field.name}
       form={formId}
       type="text"
-      required={field.required}
+      required={mdHas(field.flags, MdCol.REQUIRED)}
       defaultValue={value}
       className={className}
     />
@@ -484,7 +512,7 @@ function mdCellText(
     if (hit !== undefined) return hit.label;
     return fkFallbackLabel(field, value);
   }
-  if (field.date) return mdDateHuman(value);
+  if (mdKind(field.flags) === MdCol.DATE) return mdDateHuman(value);
   return value;
 }
 
@@ -646,7 +674,7 @@ function MdFormGroup({
   inputClass: string;
   tr?: Tr;
 }) {
-  if (field.computed) return null;
+  if (mdHas(field.flags, MdCol.COMPUTED)) return null;
   if (field.sub !== undefined && field.sub.length > 0) {
     return (
       <div className={wrapClass}>
@@ -741,6 +769,7 @@ function formLabel(field: MdField, tr?: Tr): string {
 function FkSelect({
   name,
   options,
+  nullable,
   required,
   value,
   formId,
@@ -750,6 +779,7 @@ function FkSelect({
 }: {
   name: string;
   options: MdOption[];
+  nullable?: boolean;
   required?: boolean;
   value?: string;
   formId?: string;
@@ -771,6 +801,7 @@ function FkSelect({
       aria-label={ariaLabel}
       className={className}
     >
+      {nullable === true && <option value="">None</option>}
       {options.map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}
@@ -878,7 +909,7 @@ function QueryBox({
   shown: string;
   tr: Tr;
 }) {
-  if (col.fk !== undefined && col.fk.cascade !== true) {
+  if (col.fk !== undefined && !mdHas(col.flags, MdCol.FK_CASCADE)) {
     const options = masterFkOptions(col);
     return (
       <select
@@ -898,7 +929,7 @@ function QueryBox({
       </select>
     );
   }
-  if (col.inputSelect) {
+  if (mdKind(col.flags) === MdCol.INPUT_SELECT) {
     const options = querySelectOptions(col);
     return (
       <>
@@ -957,7 +988,9 @@ function querySelectOptions(col: MdField): MdOption[] {
 function loadFkOptions(fields: MdField[]): Map<string, MdOption[]> {
   const map = new Map<string, MdOption[]>();
   for (const f of mdLeafFields(fields)) {
-    if (f.fk) map.set(f.name, masterFkOptions(f));
+    // Cascade leaves ship only their stored value (webc's lazy village
+    // half); loading all 14,858 villages per form is what blew the page up.
+    if (f.fk && !mdHas(f.flags, MdCol.FK_CASCADE)) map.set(f.name, masterFkOptions(f));
   }
   return map;
 }
@@ -1272,7 +1305,7 @@ function ChildRowExtras({
           form={formId}
           name={child.codeField.name}
           type="text"
-          required={child.codeField.required}
+          required={mdHas(child.codeField.flags, MdCol.REQUIRED)}
           defaultValue={codeValue}
           placeholder={child.codeField.label}
           aria-label={child.codeField.label}
@@ -1307,7 +1340,7 @@ function ChildFieldCell({
   data?: Record<string, string>;
   fkMap?: Map<string, MdOption[]>;
 }) {
-  if (field.computed) return null;
+  if (mdHas(field.flags, MdCol.COMPUTED)) return null;
   if (hasSub(field)) {
     return (
       <div className="flex flex-col gap-1">

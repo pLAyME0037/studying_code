@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/products.c md_products_columns + serve_pos_products (Variants,
 // Stock and Pictures child tabs) + create_product/update_product/
@@ -14,37 +15,33 @@ export const MD_PRODUCTS: MdConfig = {
   createOnly: false,
   fields: [
     // MD_INPUT_SELECT("name", "Product Name", .nullable = false)
-    { name: "name", label: "Product Name", display: true, inputSelect: true, required: true },
+    { name: "name", label: "Product Name", flags: MdCol.INPUT_SELECT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       // MD_STACK("Codes", MD_FIELD sku, MD_FIELD barcode)
       name: "codes",
-      label: "Codes",
-      display: true,
+      label: "Codes", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Codes",
       sub: [
-        { name: "sku", label: "SKU", required: true },
-        { name: "barcode", label: "Barcode" },
+        { name: "sku", label: "SKU", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "barcode", label: "Barcode", flags: MdCol.TEXT },
       ],
     },
     {
       // MD_STACK("Prices", base_price, cost_price, tax_rate) — all COL_TYPE_NUM
       name: "prices",
-      label: "Prices",
-      display: true,
+      label: "Prices", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Prices",
       sub: [
-        { name: "base_price", label: "Base Price", num: true, required: true },
-        { name: "cost_price", label: "Cost Price", num: true, required: true },
-        { name: "tax_rate", label: "Tax Rate", num: true, required: true },
+        { name: "base_price", label: "Base Price", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "cost_price", label: "Cost Price", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "tax_rate", label: "Tax Rate", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
     {
       name: "category_id",
-      label: "Category",
-      display: true,
-      required: true,
+      label: "Category", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name FROM categories WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -56,8 +53,7 @@ export const MD_PRODUCTS: MdConfig = {
       // MD_FK("product_type_dict_id", "Type", "dictionaries", "label",
       //       .fk_where = "category = 'PRODUCT_TYPE'", .nullable = true)
       name: "product_type_dict_id",
-      label: "Type",
-      display: true,
+      label: "Type", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, label FROM dictionaries WHERE (category = 'PRODUCT_TYPE') " +
@@ -79,10 +75,10 @@ export const MD_PRODUCTS: MdConfig = {
       softDelete: true,
       codeField: null,
       columns: [
-        { name: "variant_name", label: "Variant", display: true, required: true },
-        { name: "sku", label: "SKU", display: true, required: true },
-        { name: "price_delta", label: "\u0394 Price", display: true, num: true, required: true },
-        { name: "attributes", label: "Attributes", display: true },
+        { name: "variant_name", label: "Variant", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "sku", label: "SKU", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "price_delta", label: "\u0394 Price", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "attributes", label: "Attributes", flags: MdCol.TEXT | MdCol.DISPLAY },
       ],
       fkOptionsSql: "SELECT id, name FROM products WHERE id = ?;",
       fkTable: "products",
@@ -101,9 +97,7 @@ export const MD_PRODUCTS: MdConfig = {
       columns: [
         {
           name: "org_unit_id",
-          label: "Org",
-          display: true,
-          required: true,
+          label: "Org", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -113,8 +107,7 @@ export const MD_PRODUCTS: MdConfig = {
         },
         {
           name: "variant_id",
-          label: "Variant",
-          display: true,
+          label: "Variant", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             optionsSql:
               "SELECT id, variant_name FROM product_variants WHERE deleted_at IS NULL " +
@@ -123,7 +116,7 @@ export const MD_PRODUCTS: MdConfig = {
             labelCol: "variant_name",
           },
         },
-        { name: "quantity", label: "Qty", display: true, num: true, required: true },
+        { name: "quantity", label: "Qty", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql: "SELECT id, name FROM products WHERE id = ?;",
       fkTable: "products",
@@ -143,14 +136,12 @@ export const MD_PRODUCTS: MdConfig = {
       columns: [
         {
           name: "kind",
-          label: "Type",
-          display: true,
-          required: true,
+          label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED,
           choices: ["MAIN", "GALLERY", "DETAIL", "PACKAGE"],
         },
-        { name: "name", label: "Name", display: true },
-        { name: "image", label: "Picture", display: true, img: true, required: true },
-        { name: "sort_order", label: "Order", display: true, num: true, required: true },
+        { name: "name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "image", label: "Picture", flags: MdCol.IMG | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "sort_order", label: "Order", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql: "SELECT id, name FROM products WHERE id = ?;",
       fkTable: "products",

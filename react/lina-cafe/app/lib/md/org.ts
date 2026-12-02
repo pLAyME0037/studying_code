@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 import { MD_USERS } from "./users";
 
 // src/pos/org.c md_org_columns + serve_pos_org (users child tab) +
@@ -15,15 +16,14 @@ export const MD_ORG: MdConfig = {
   createOnly: false,
   fields: [
     // MD_FIELD("ou_code", "Code", COL_TYPE_TEXT, .nullable = false)
-    { name: "ou_code", label: "Code", display: true, required: true },
+    { name: "ou_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     // MD_FIELD("ou_name", "Name", COL_TYPE_TEXT, .nullable = false)
-    { name: "ou_name", label: "Name", display: true, required: true },
+    { name: "ou_name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     // MD_FK("ou_type_dict_id", "Type", "dictionaries", "label",
     //       .fk_where = "category = 'ORG_TYPE'", .nullable = true)
     {
       name: "ou_type_dict_id",
-      label: "Type",
-      display: true,
+      label: "Type", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, label FROM dictionaries WHERE category = 'ORG_TYPE' AND deleted_at IS NULL ORDER BY label ASC;",
@@ -34,8 +34,7 @@ export const MD_ORG: MdConfig = {
     // MD_FK("parent_id", "Parent", "org_units", "ou_name", .nullable = true)
     {
       name: "parent_id",
-      label: "Parent",
-      display: true,
+      label: "Parent", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",

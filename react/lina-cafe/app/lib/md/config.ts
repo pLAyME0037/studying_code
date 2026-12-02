@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/config.c md_configs_columns + serve_pos_config +
 // create_system_config/update_system_config/soft_delete_system_config.
@@ -14,16 +15,13 @@ export const MD_CONFIG: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "config_key", label: "Key", display: true, required: true },
-    { name: "config_value", label: "Value", display: true },
-    { name: "json_payload", label: "JSON", display: true },
-    { name: "is_encrypted", label: "Encrypted", display: true, num: true, required: true },
+    { name: "config_key", label: "Key", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "config_value", label: "Value", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "json_payload", label: "JSON", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "is_encrypted", label: "Encrypted", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "created_at",
-      label: "Since",
-      display: true,
-      date: true,
-      computed: true,
+      label: "Since", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
     },
   ],
   children: [],

@@ -69,6 +69,7 @@ import {
   redirect302,
   uniquePage,
 } from "./crud";
+import { MdCol, mdHas } from "./md-flags";
 import {
   type PageInfo,
   type Query,
@@ -80,9 +81,11 @@ import {
 
 // ---- config types -------------------------------------------------------
 
-// One form input. `display` columns also render in the thead, the query
-// filter row and the data cells; fields without it are form-only (the
-// id-code + FK columns webc's write handlers require).
+// One form input. `flags` is the shared bitmask (app/lib/md-flags.ts):
+// MD kind in the low 3 bits, booleans above. `display` (MdCol.DISPLAY)
+// columns render in the thead, the query filter row and the data cells;
+// fields without it are form-only (the id-code + FK columns webc's write
+// handlers require).
 //
 // Composite columns (webc MD_STACK / MD_AVATAR / MD_ACTIVITY): a field
 // with `sub` renders ONE thead <th> (its label), one stacked data cell
@@ -98,17 +101,10 @@ export type MdChoice = string | { value: string; label: string };
 export type MdField = {
   name: string;
   label: string;
-  display?: boolean;
-  num?: boolean; // input type=number step=any (COL_TYPE_NUM)
-  date?: boolean; // input type=date (webc COL_TYPE_DATE: never required)
-  img?: boolean; // COL_TYPE_IMG — file input + ImageUpload wrapper
-  required?: boolean; // HTML required (webc: !nullable && type != DATE)
-  computed?: boolean; // display-only (activity stack): no form input
-  hidden?: boolean; // never a query box (md_col_queryable = !hidden)
+  flags?: number; // MdCol.* bits (kind + booleans); absent = TEXT
   sql?: string; // read_sql expression — SELECT `(<sql>) AS <name>`,
   // raw expression in WHERE/CAST search (webc md_col_sql)
   choices?: MdChoice[]; // MD_CHOICE — <select> over literal values
-  inputSelect?: boolean; // MD_INPUT_SELECT — <input list> + <datalist>
   style?: "stack" | "avatar" | "activity"; // composite cell renderer
   sub?: MdField[]; // composite sub columns (stacked cell + form inputs)
   boxKey?: string; // query-row key when it differs from name (webc
@@ -117,7 +113,6 @@ export type MdField = {
     optionsSql: string; // ?-bound (or parameterless) id, label pairs
     table: string; // label fallback lookup: SELECT <labelCol> FROM table
     labelCol: string;
-    cascade?: boolean; // fk_cascade: no query-row <select>, no None opt
   };
 };
 
@@ -231,9 +226,9 @@ export const MD_PROVINCES: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "prov_id", label: "Code", required: true },
-    { name: "name_kh", label: "Khmer Name", display: true, required: true },
-    { name: "name_en", label: "English Name", display: true, required: true },
+    { name: "prov_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
+    { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [
     {
@@ -244,11 +239,11 @@ export const MD_PROVINCES: MdConfig = {
       fkCondition: null,
       crudPath: "/pos/districts",
       softDelete: false,
-      codeField: { name: "dist_id", label: "Code", required: true },
+      codeField: { name: "dist_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
       columns: [
-        { name: "type", label: "Type", display: true, required: true },
-        { name: "name_kh", label: "Khmer Name", display: true, required: true },
-        { name: "name_en", label: "English Name", display: true, required: true },
+        { name: "type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql: "SELECT id, name_kh FROM provinces WHERE id = ?;",
       fkTable: "provinces",
@@ -264,10 +259,10 @@ export const MD_PROVINCES: MdConfig = {
       fkCondition: "district_id IN (SELECT id FROM districts WHERE province_id = ?)",
       crudPath: "/pos/communes",
       softDelete: false,
-      codeField: { name: "comm_id", label: "Code", required: true },
+      codeField: { name: "comm_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
       columns: [
-        { name: "name_kh", label: "Khmer Name", display: true, required: true },
-        { name: "name_en", label: "English Name", display: true, required: true },
+        { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql:
         "SELECT id, name_kh FROM districts WHERE province_id = ? ORDER BY name_kh ASC;",
@@ -290,8 +285,8 @@ export const MD_PROVINCES: MdConfig = {
       // FK select — mdChildWrite() is null and the tab stays display-only.
       codeField: null,
       columns: [
-        { name: "name_kh", label: "Khmer Name", display: true, required: true },
-        { name: "name_en", label: "English Name", display: true, required: true },
+        { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql:
         "SELECT c.id, c.name_kh FROM communes c " +
@@ -329,14 +324,13 @@ export const MD_DISTRICTS: MdConfig = {
   // the query row come out webc-identical (mdDisplayCols filters on
   // `display`, preserving relative order).
   fields: [
-    { name: "dist_id", label: "Code", required: true },
-    { name: "type", label: "Type", display: true, required: true },
-    { name: "name_kh", label: "Khmer Name", display: true, required: true },
-    { name: "name_en", label: "English Name", display: true, required: true },
+    { name: "dist_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
+    { name: "type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "province_id",
-      label: "Province",
-      required: true,
+      label: "Province", flags: MdCol.FK_SELECT | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name_kh FROM provinces WHERE deleted_at IS NULL ORDER BY name_kh ASC;",
@@ -368,13 +362,12 @@ export const MD_COMMUNES: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "comm_id", label: "Code", required: true },
-    { name: "name_kh", label: "Khmer Name", display: true, required: true },
-    { name: "name_en", label: "English Name", display: true, required: true },
+    { name: "comm_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
+    { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "district_id",
-      label: "District",
-      required: true,
+      label: "District", flags: MdCol.FK_SELECT | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, name_kh FROM districts WHERE deleted_at IS NULL ORDER BY name_kh ASC;",
@@ -406,8 +399,8 @@ export const MD_VILLAGES: MdConfig = {
   readOnly: true,
   createOnly: false,
   fields: [
-    { name: "name_kh", label: "Khmer Name", display: true, required: true },
-    { name: "name_en", label: "English Name", display: true, required: true },
+    { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   write: null,
@@ -424,11 +417,11 @@ export const MD_GEO: MdConfig = {
   readOnly: true,
   createOnly: false,
   fields: [
-    { name: "province_name", label: "Province", display: true, required: true },
-    { name: "district_name", label: "District", display: true, required: true },
-    { name: "commune_name", label: "Commune", display: true, required: true },
-    { name: "village_name", label: "Village", display: true, required: true },
-    { name: "village_code", label: "Code", display: true, required: true },
+    { name: "province_name", label: "Province", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "district_name", label: "District", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "commune_name", label: "Commune", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "village_name", label: "Village", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "village_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   write: null,
@@ -446,10 +439,10 @@ export const MD_DICTIONARIES: MdConfig = {
   readOnly: false,
   createOnly: true,
   fields: [
-    { name: "category", label: "Category", display: true, required: true },
-    { name: "code", label: "Code", display: true, required: true },
-    { name: "label", label: "Label", display: true, required: true },
-    { name: "sort_order", label: "Sort", display: true, num: true, required: true },
+    { name: "category", label: "Category", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "label", label: "Label", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "sort_order", label: "Sort", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   write: {
@@ -499,7 +492,7 @@ export const MD_CONFIGS: Record<string, MdConfig> = {
 
 // Display columns in thead/cell order.
 export function mdDisplayCols(config: MdConfig): MdField[] {
-  return config.fields.filter((f) => f.display === true);
+  return config.fields.filter((f) => mdHas(f.flags, MdCol.DISPLAY));
 }
 
 // The query-row key: name normally, the label for a composite (webc leaves
@@ -553,11 +546,13 @@ export function mdBuildSearch(q: Query, config: MdConfig): MdSearchTerm[] {
   if (legacy !== null && legacy.length > 0) {
     const qcol = firstOf(q, "qcol") ?? "";
     const scoped =
-      display.find((c) => !c.sub && !c.hidden && c.name === qcol) ?? null;
+      display.find(
+        (c) => !c.sub && !mdHas(c.flags, MdCol.HIDDEN) && c.name === qcol,
+      ) ?? null;
     addTerm(terms, scoped ? scoped.name : null, legacy);
   }
   for (const col of display) {
-    if (col.hidden) continue;
+    if (mdHas(col.flags, MdCol.HIDDEN)) continue;
     addTerm(terms, col.name, firstOf(q, `q_${mdBoxKey(col)}`));
   }
   return terms;
@@ -802,6 +797,30 @@ export function fkFallbackLabel(field: MdField | undefined, id: string): string 
   );
   const v = row?.label;
   return v === null || v === undefined || String(v).length === 0 ? id : String(v);
+}
+
+// geo_cascade_chosen: the stored village's commune/district/province, so a
+// row's edit form opens on its own branch without a client round-trip.
+export type MdGeoChain = { province: string; district: string; commune: string };
+
+export function geoChainFor(villageId: string): MdGeoChain | null {
+  if (villageId.length === 0) return null;
+  const row = queryOne<Record<string, unknown>>(
+    "SELECT COALESCE(d.province_id, '') AS province, " +
+      "COALESCE(c.district_id, '') AS district, " +
+      "COALESCE(v.commune_id, '') AS commune " +
+      "FROM villages v " +
+      "LEFT JOIN communes c ON c.id = v.commune_id " +
+      "LEFT JOIN districts d ON d.id = c.district_id " +
+      "WHERE v.id = ? LIMIT 1;",
+    villageId,
+  );
+  if (row === undefined) return null;
+  return {
+    province: String(row.province ?? ""),
+    district: String(row.district ?? ""),
+    commune: String(row.commune ?? ""),
+  };
 }
 
 export function childFkFallbackLabel(child: MdChild, id: string): string {

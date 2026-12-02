@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/finance.c md_finance_columns + serve_pos_finance: financial_ledgers
 // is a read_only view (soft_delete 1) and route.c registers GET only, so no
@@ -16,9 +17,7 @@ export const MD_FINANCE: MdConfig = {
     // MD_FK("org_unit_id", "Org", "org_units", "ou_name", .nullable = false)
     {
       name: "org_unit_id",
-      label: "Org",
-      display: true,
-      required: true,
+      label: "Org", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -28,32 +27,30 @@ export const MD_FINANCE: MdConfig = {
     },
     // reference_type: ORDER_PAYMENT | EXPENSE | CASH_IN | CASH_OUT (plain
     // COL_TYPE_TEXT in webc — the comment lists values, not an MD_CHOICE).
-    { name: "reference_type", label: "Type", display: true, required: true },
+    { name: "reference_type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     // MD_STACK("Account", MD_FIELD("account_code", ...), MD_FIELD("entry_type", ...))
     {
       name: "account",
-      label: "Account",
-      display: true,
+      label: "Account", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Account",
       sub: [
-        { name: "account_code", label: "Account", required: true },
-        { name: "entry_type", label: "Entry", required: true },
+        { name: "account_code", label: "Account", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "entry_type", label: "Entry", flags: MdCol.TEXT | MdCol.REQUIRED },
       ],
     },
     // MD_STACK("Amounts", amount NUM, balance NUM)
     {
       name: "amounts",
-      label: "Amounts",
-      display: true,
+      label: "Amounts", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Amounts",
       sub: [
-        { name: "amount", label: "Amount", num: true, required: true },
-        { name: "balance", label: "Balance", num: true, required: true },
+        { name: "amount", label: "Amount", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "balance", label: "Balance", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
-    { name: "description", label: "Description", display: true },
+    { name: "description", label: "Description", flags: MdCol.TEXT | MdCol.DISPLAY },
   ],
   children: [],
   write: null,

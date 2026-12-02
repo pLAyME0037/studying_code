@@ -1,4 +1,5 @@
 import type { MdChoice, MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/pos.c md_pos_users_columns + serve_pos_users (children) +
 // create_pos_user/update_pos_user. Status/gender store INTEGER enums; the
@@ -27,18 +28,17 @@ export const MD_USERS: MdConfig = {
   fields: [
     {
       name: "user",
-      label: "User",
-      display: true,
+      label: "User", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "avatar",
       boxKey: "User",
       sub: [
-        { name: "profile_pic", label: "Photo", img: true },
-        { name: "first_name", label: "First Name", required: true },
-        { name: "last_name", label: "Last Name", required: true },
-        { name: "username", label: "Username", required: true },
+        { name: "profile_pic", label: "Photo", flags: MdCol.IMG },
+        { name: "first_name", label: "First Name", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "last_name", label: "Last Name", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "username", label: "Username", flags: MdCol.TEXT | MdCol.REQUIRED },
         {
           name: "status",
-          label: "Status",
+          label: "Status", flags: MdCol.TEXT,
           choices: STATUS_CHOICES,
           sql: "CASE status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END",
         },
@@ -46,21 +46,19 @@ export const MD_USERS: MdConfig = {
     },
     {
       name: "type_gender",
-      label: "Type & Gender",
-      display: true,
+      label: "Type & Gender", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Type & Gender",
       sub: [
         {
           name: "gender",
-          label: "Gender",
+          label: "Gender", flags: MdCol.TEXT,
           choices: GENDER_CHOICES,
           sql: "CASE gender WHEN 1 THEN 'MALE' WHEN 0 THEN 'FEMALE' ELSE 'NON' END",
         },
         {
           name: "user_type_dict_id",
-          label: "Type",
-          required: true,
+          label: "Type", flags: MdCol.FK_SELECT | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, label FROM dictionaries WHERE category = 'USER_TYPE' AND deleted_at IS NULL ORDER BY label ASC;",
@@ -72,19 +70,17 @@ export const MD_USERS: MdConfig = {
     },
     {
       name: "contact",
-      label: "Contact",
-      display: true,
+      label: "Contact", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Contact",
       sub: [
-        { name: "phone", label: "Phone", required: true },
-        { name: "email", label: "Email" },
+        { name: "phone", label: "Phone", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "email", label: "Email", flags: MdCol.TEXT },
       ],
     },
     {
       name: "org_unit_id",
-      label: "Branch",
-      display: true,
+      label: "Branch", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -94,27 +90,23 @@ export const MD_USERS: MdConfig = {
     },
     {
       name: "village_id",
-      label: "Village",
-      display: true,
+      label: "Village", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.FK_CASCADE,
       fk: {
         optionsSql:
           "SELECT id, name_kh FROM villages WHERE deleted_at IS NULL ORDER BY name_kh ASC;",
         table: "villages",
         labelCol: "name_kh",
-        cascade: true,
       },
     },
     {
       name: "activity",
-      label: "Activity",
-      display: true,
+      label: "Activity", flags: MdCol.COMPOSITE | MdCol.DISPLAY | MdCol.COMPUTED,
       style: "activity",
-      computed: true,
       boxKey: "Activity",
       sub: [
-        { name: "created_at", label: "Joined", date: true },
-        { name: "updated_at", label: "Edited", date: true },
-        { name: "deleted_at", label: "Deleted", date: true },
+        { name: "created_at", label: "Joined", flags: MdCol.DATE },
+        { name: "updated_at", label: "Edited", flags: MdCol.DATE },
+        { name: "deleted_at", label: "Deleted", flags: MdCol.DATE },
       ],
     },
   ],
@@ -131,9 +123,7 @@ export const MD_USERS: MdConfig = {
       columns: [
         {
           name: "role_id",
-          label: "Roles",
-          display: true,
-          required: true,
+          label: "Roles", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, role_name FROM roles WHERE deleted_at IS NULL ORDER BY role_name ASC;",
@@ -141,7 +131,7 @@ export const MD_USERS: MdConfig = {
             labelCol: "role_name",
           },
         },
-        { name: "created_at", label: "Linked", display: true, date: true, computed: true },
+        { name: "created_at", label: "Linked", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED },
       ],
       fkOptionsSql:
         "SELECT id, username FROM users WHERE id = ? ORDER BY username ASC;",
@@ -160,8 +150,7 @@ export const MD_USERS: MdConfig = {
       columns: [
         {
           name: "customer_id",
-          label: "Customer",
-          display: true,
+          label: "Customer", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             optionsSql:
               "SELECT id, id AS label FROM customers WHERE deleted_at IS NULL ORDER BY id ASC;",
@@ -171,13 +160,12 @@ export const MD_USERS: MdConfig = {
         },
         {
           name: "event",
-          label: "Event",
-          display: true,
+          label: "Event", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Event",
           sub: [
-            { name: "interaction_type", label: "Kind", required: true },
-            { name: "raw_payload", label: "Payload", required: true },
+            { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
       ],
@@ -252,9 +240,7 @@ export const MD_USER_ROLES: MdConfig = {
   fields: [
     {
       name: "role_id",
-      label: "Roles",
-      display: true,
-      required: true,
+      label: "Roles", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, role_name FROM roles WHERE deleted_at IS NULL ORDER BY role_name ASC;",
@@ -287,8 +273,8 @@ export const MD_CUSTOMER_INTERACTIONS: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "interaction_type", label: "Kind", display: true, required: true },
-    { name: "raw_payload", label: "Payload", display: true, required: true },
+    { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   write: {

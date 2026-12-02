@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/variants.c create_pos_variant/update_pos_variant — rows live in
 // the /pos/products Variants child tab (product_id rides the create form's
@@ -13,10 +14,10 @@ export const MD_VARIANTS: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "variant_name", label: "Variant", display: true, required: true },
-    { name: "sku", label: "SKU", display: true, required: true },
-    { name: "price_delta", label: "\u0394 Price", display: true, num: true, required: true },
-    { name: "attributes", label: "Attributes", display: true },
+    { name: "variant_name", label: "Variant", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "sku", label: "SKU", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "price_delta", label: "\u0394 Price", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "attributes", label: "Attributes", flags: MdCol.TEXT | MdCol.DISPLAY },
   ],
   children: [],
   // var_fields[] = { variant_name, sku } + var_opt_fields[] = { price_delta,

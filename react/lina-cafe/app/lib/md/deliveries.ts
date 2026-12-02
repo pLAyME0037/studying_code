@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/deliveries.c create_delivery/update_delivery + the
 // md_pos_delivery_columns shape declared in src/pos/orders.c.
@@ -16,8 +17,7 @@ export const MD_DELIVERIES: MdConfig = {
   fields: [
     {
       name: "driver_staff_id",
-      label: "Driver",
-      display: true,
+      label: "Driver", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         // webc fk_label is an expression, not a staff column.
         optionsSql:
@@ -32,25 +32,23 @@ export const MD_DELIVERIES: MdConfig = {
     },
     {
       name: "recipient",
-      label: "Recipient",
-      display: true,
+      label: "Recipient", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Recipient",
       sub: [
-        { name: "recipient_name", label: "Name", required: true },
-        { name: "recipient_phone", label: "Phone", required: true },
-        { name: "delivery_address", label: "Address", required: true },
+        { name: "recipient_name", label: "Name", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "recipient_phone", label: "Phone", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "delivery_address", label: "Address", flags: MdCol.TEXT | MdCol.REQUIRED },
       ],
     },
     {
       name: "delivery",
-      label: "Delivery",
-      display: true,
+      label: "Delivery", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Delivery",
       sub: [
-        { name: "delivery_status", label: "Status", required: true },
-        { name: "delivery_cost", label: "Cost", num: true, required: true },
+        { name: "delivery_status", label: "Status", flags: MdCol.TEXT | MdCol.REQUIRED },
+        { name: "delivery_cost", label: "Cost", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
   ],

@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/payments.c create_payment/update_payment + the
 // md_pos_payment_columns shape declared in src/pos/orders.c.
@@ -16,8 +17,7 @@ export const MD_PAYMENTS: MdConfig = {
   fields: [
     {
       name: "payment_method_dict_id",
-      label: "Method",
-      display: true,
+      label: "Method", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         // MD_FK(..., .fk_where = "category = 'PAYMENT_METHOD'")
         optionsSql:
@@ -29,16 +29,15 @@ export const MD_PAYMENTS: MdConfig = {
     },
     {
       name: "payment",
-      label: "Payment",
-      display: true,
+      label: "Payment", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Payment",
       sub: [
-        { name: "amount", label: "Amount", num: true, required: true },
-        { name: "payment_status", label: "Status", required: true },
+        { name: "amount", label: "Amount", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "payment_status", label: "Status", flags: MdCol.TEXT | MdCol.REQUIRED },
       ],
     },
-    { name: "transaction_ref", label: "Ref", display: true },
+    { name: "transaction_ref", label: "Ref", flags: MdCol.TEXT | MdCol.DISPLAY },
   ],
   children: [],
   // SERVE_CREATE/SERVE_UPDATE(pos_payments, payment, pay_fields,

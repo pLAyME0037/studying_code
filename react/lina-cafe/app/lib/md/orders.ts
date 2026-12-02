@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/orders.c md_orders_columns + serve_pos_orders (the order_items /
 // payments / deliveries child tabs) + create_order/update_order.
@@ -22,12 +23,10 @@ export const MD_ORDERS: MdConfig = {
   noCreate: true,
   // md_orders_columns, in order: order_number + 4 FKs + the Amounts stack.
   fields: [
-    { name: "order_number", label: "Order #", display: true, required: true },
+    { name: "order_number", label: "Order #", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "org_unit_id",
-      label: "Branch",
-      display: true,
-      required: true,
+      label: "Branch", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -37,9 +36,7 @@ export const MD_ORDERS: MdConfig = {
     },
     {
       name: "staff_id",
-      label: "Cashier",
-      display: true,
-      required: true,
+      label: "Cashier", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, staff_code FROM staff WHERE deleted_at IS NULL ORDER BY staff_code ASC;",
@@ -49,8 +46,7 @@ export const MD_ORDERS: MdConfig = {
     },
     {
       name: "customer_id",
-      label: "Customer",
-      display: true,
+      label: "Customer", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         optionsSql:
           "SELECT id, id FROM customers WHERE deleted_at IS NULL ORDER BY id ASC;",
@@ -60,8 +56,7 @@ export const MD_ORDERS: MdConfig = {
     },
     {
       name: "order_status_dict_id",
-      label: "Status",
-      display: true,
+      label: "Status", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
       fk: {
         // MD_FK(..., .fk_where = "category = 'ORDER_STATUS'")
         optionsSql:
@@ -75,16 +70,15 @@ export const MD_ORDERS: MdConfig = {
       // MD_STACK("Amounts", …) — webc leaves a composite's name NULL, so
       // the query box keys on the label (md_child_query_row fallback).
       name: "amounts",
-      label: "Amounts",
-      display: true,
+      label: "Amounts", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Amounts",
       sub: [
-        { name: "subtotal", label: "Subtotal", num: true, required: true },
-        { name: "discount_amount", label: "Discount", num: true, required: true },
-        { name: "tax_amount", label: "Tax", num: true, required: true },
-        { name: "delivery_fee", label: "Delivery Fee", num: true, required: true },
-        { name: "total_amount", label: "Total", num: true, required: true },
+        { name: "subtotal", label: "Subtotal", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "discount_amount", label: "Discount", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "tax_amount", label: "Tax", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "delivery_fee", label: "Delivery Fee", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "total_amount", label: "Total", flags: MdCol.NUM | MdCol.REQUIRED },
       ],
     },
   ],
@@ -104,9 +98,7 @@ export const MD_ORDERS: MdConfig = {
       columns: [
         {
           name: "product_id",
-          label: "Product",
-          display: true,
-          required: true,
+          label: "Product", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
           fk: {
             optionsSql:
               "SELECT id, name FROM products WHERE deleted_at IS NULL ORDER BY name ASC;",
@@ -116,8 +108,7 @@ export const MD_ORDERS: MdConfig = {
         },
         {
           name: "variant_id",
-          label: "Variant",
-          display: true,
+          label: "Variant", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             optionsSql:
               "SELECT id, variant_name FROM product_variants WHERE deleted_at IS NULL " +
@@ -128,14 +119,13 @@ export const MD_ORDERS: MdConfig = {
         },
         {
           name: "line",
-          label: "Line",
-          display: true,
+          label: "Line", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Line",
           sub: [
-            { name: "unit_price", label: "Unit", num: true, required: true },
-            { name: "quantity", label: "Qty", num: true, required: true },
-            { name: "total_line", label: "Total", num: true, required: true },
+            { name: "unit_price", label: "Unit", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "quantity", label: "Qty", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "total_line", label: "Total", flags: MdCol.NUM | MdCol.REQUIRED },
           ],
         },
       ],
@@ -156,8 +146,7 @@ export const MD_ORDERS: MdConfig = {
       columns: [
         {
           name: "payment_method_dict_id",
-          label: "Method",
-          display: true,
+          label: "Method", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             // MD_FK(..., .fk_where = "category = 'PAYMENT_METHOD'")
             optionsSql:
@@ -169,16 +158,15 @@ export const MD_ORDERS: MdConfig = {
         },
         {
           name: "payment",
-          label: "Payment",
-          display: true,
+          label: "Payment", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Payment",
           sub: [
-            { name: "amount", label: "Amount", num: true, required: true },
-            { name: "payment_status", label: "Status", required: true },
+            { name: "amount", label: "Amount", flags: MdCol.NUM | MdCol.REQUIRED },
+            { name: "payment_status", label: "Status", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
-        { name: "transaction_ref", label: "Ref", display: true },
+        { name: "transaction_ref", label: "Ref", flags: MdCol.TEXT | MdCol.DISPLAY },
       ],
       fkOptionsSql: "SELECT id, order_number FROM orders WHERE id = ?;",
       fkTable: "orders",
@@ -197,8 +185,7 @@ export const MD_ORDERS: MdConfig = {
       columns: [
         {
           name: "driver_staff_id",
-          label: "Driver",
-          display: true,
+          label: "Driver", flags: MdCol.FK_SELECT | MdCol.DISPLAY,
           fk: {
             // webc fk_label is an expression, not a staff column.
             optionsSql:
@@ -213,25 +200,23 @@ export const MD_ORDERS: MdConfig = {
         },
         {
           name: "recipient",
-          label: "Recipient",
-          display: true,
+          label: "Recipient", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Recipient",
           sub: [
-            { name: "recipient_name", label: "Name", required: true },
-            { name: "recipient_phone", label: "Phone", required: true },
-            { name: "delivery_address", label: "Address", required: true },
+            { name: "recipient_name", label: "Name", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "recipient_phone", label: "Phone", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "delivery_address", label: "Address", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
         {
           name: "delivery",
-          label: "Delivery",
-          display: true,
+          label: "Delivery", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
           style: "stack",
           boxKey: "Delivery",
           sub: [
-            { name: "delivery_status", label: "Status", required: true },
-            { name: "delivery_cost", label: "Cost", num: true, required: true },
+            { name: "delivery_status", label: "Status", flags: MdCol.TEXT | MdCol.REQUIRED },
+            { name: "delivery_cost", label: "Cost", flags: MdCol.NUM | MdCol.REQUIRED },
           ],
         },
       ],

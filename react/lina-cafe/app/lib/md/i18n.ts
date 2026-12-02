@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/i18n.c md_languages_columns + serve_pos_i18n (translations child)
 // + create_language/update_language/soft_delete_language. is_default /
@@ -13,10 +14,10 @@ export const MD_I18N: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "code", label: "Code", display: true, required: true },
-    { name: "name", label: "Name", display: true, required: true },
-    { name: "is_default", label: "Default", display: true, num: true, required: true },
-    { name: "is_active", label: "Active", display: true, num: true, required: true },
+    { name: "code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "is_default", label: "Default", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "is_active", label: "Active", flags: MdCol.NUM | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [
     {
@@ -30,8 +31,8 @@ export const MD_I18N: MdConfig = {
       // i18n.c md_translation_columns = key/value only (no id-code column).
       codeField: null,
       columns: [
-        { name: "trans_key", label: "Key", display: true, required: true },
-        { name: "trans_value", label: "Value", display: true, required: true },
+        { name: "trans_key", label: "Key", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+        { name: "trans_value", label: "Value", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
       ],
       fkOptionsSql: "SELECT id, name FROM languages WHERE id = ?;",
       fkTable: "languages",
@@ -64,8 +65,8 @@ export const MD_TRANSLATIONS: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "trans_key", label: "Key", display: true, required: true },
-    { name: "trans_value", label: "Value", display: true, required: true },
+    { name: "trans_key", label: "Key", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "trans_value", label: "Value", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   // translations.c trn_fields/trn_opt_fields.

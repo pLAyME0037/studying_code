@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/permissions.c md_permissions_columns + serve_pos_permissions +
 // create_permission/update_permission/soft_delete_permission.
@@ -14,15 +15,12 @@ export const MD_PERMISSIONS: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "perm_code", label: "Code", display: true, required: true },
-    { name: "perm_name", label: "Name", display: true, required: true },
-    { name: "module_name", label: "Module", display: true, required: true },
+    { name: "perm_code", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "perm_name", label: "Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "module_name", label: "Module", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       name: "created_at",
-      label: "Since",
-      display: true,
-      date: true,
-      computed: true,
+      label: "Since", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED,
     },
   ],
   children: [],

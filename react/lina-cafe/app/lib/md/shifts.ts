@@ -1,4 +1,5 @@
 import type { MdConfig } from "@/app/lib/master-child";
+import { MdCol } from "@/app/lib/md-flags";
 
 // src/pos/shifts.c md_shifts_columns + serve_pos_shifts +
 // create_cash_shift/update_cash_shift. The route is /pos/shifts but the
@@ -18,9 +19,7 @@ export const MD_SHIFTS: MdConfig = {
   fields: [
     {
       name: "org_unit_id",
-      label: "Branch",
-      display: true,
-      required: true,
+      label: "Branch", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, ou_name FROM org_units WHERE deleted_at IS NULL ORDER BY ou_name ASC;",
@@ -30,9 +29,7 @@ export const MD_SHIFTS: MdConfig = {
     },
     {
       name: "staff_id",
-      label: "Staff",
-      display: true,
-      required: true,
+      label: "Staff", flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
       fk: {
         optionsSql:
           "SELECT id, staff_code FROM staff WHERE deleted_at IS NULL ORDER BY staff_code ASC;",
@@ -40,21 +37,20 @@ export const MD_SHIFTS: MdConfig = {
         labelCol: "staff_code",
       },
     },
-    { name: "status", label: "Status", display: true, required: true },
+    { name: "status", label: "Status", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     {
       // MD_STACK("Cash", …) — box key falls back to the label.
       name: "cash",
-      label: "Cash",
-      display: true,
+      label: "Cash", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
       style: "stack",
       boxKey: "Cash",
       sub: [
-        { name: "opening_cash", label: "Opening Cash", num: true, required: true },
-        { name: "closing_cash", label: "Closing Cash", num: true },
-        { name: "expected_cash", label: "Expected Cash", num: true },
+        { name: "opening_cash", label: "Opening Cash", flags: MdCol.NUM | MdCol.REQUIRED },
+        { name: "closing_cash", label: "Closing Cash", flags: MdCol.NUM },
+        { name: "expected_cash", label: "Expected Cash", flags: MdCol.NUM },
       ],
     },
-    { name: "notes", label: "Notes", display: true },
+    { name: "notes", label: "Notes", flags: MdCol.TEXT | MdCol.DISPLAY },
   ],
   children: [],
   // SERVE_CREATE/SERVE_UPDATE(pos_shifts, cash_shift, shf_fields,
