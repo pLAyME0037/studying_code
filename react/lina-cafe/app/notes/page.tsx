@@ -24,7 +24,9 @@ type NoteRow = {
 };
 
 export async function generateMetadata() {
-  return { title: "Note" };
+  // Next skips the leaf layout's title.template for a page at the same
+  // segment, so these two top-level admin pages carry the full title.
+  return { title: { absolute: "Example WebC Site - Note" } };
 }
 
 export default async function NotesPage({

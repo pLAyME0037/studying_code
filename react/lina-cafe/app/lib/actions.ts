@@ -437,16 +437,23 @@ export async function postReview(formData: FormData): Promise<void> {
   // Resolve the parent: live review of THIS product; a reply to a reply is
   // flattened to its root (two-level display).
   let parentId = "";
+  let rootId: string | null = null;
+  let depth = 0;
   const parent = fd(formData, "parent_id");
   if (parent) {
-    const row = queryOne<{ parent_id: string | null }>(
-      "SELECT parent_id FROM product_reviews " +
+    const row = queryOne<{
+      parent_id: string | null;
+      root_id: string | null;
+    }>(
+      "SELECT parent_id, root_id FROM product_reviews " +
         "WHERE id = ? AND product_id = ? AND deleted_at IS NULL;",
       parent,
       pid,
     );
     if (!row) notFound();
-    parentId = row.parent_id ? String(row.parent_id) : parent;
+    parentId = row.parent_id ? String(row.root_id ?? row.parent_id) : parent;
+    rootId = parentId;
+    depth = 1;
   }
 
   // Rating: roots only, exactly one digit 1..5 when present.
@@ -459,11 +466,24 @@ export async function postReview(formData: FormData): Promise<void> {
     rating = Number(ratingRaw);
   }
 
+  if (!parentId) {
+    // One live root review per (product, user); 0014 also has a partial
+    // unique index as the database-level backstop.
+    const dup = queryOne<{ one: number }>(
+      "SELECT 1 AS one FROM product_reviews " +
+        "WHERE product_id = ? AND user_id = ? AND parent_id IS NULL " +
+        "  AND deleted_at IS NULL LIMIT 1;",
+      pid,
+      viewer.id,
+    );
+    if (dup) notFound();
+  }
+
   db.prepare(
     "INSERT INTO product_reviews " +
-      "(product_id, user_id, parent_id, rating, body) " +
-      "VALUES (?, ?, ?, ?, ?);",
-  ).run(pid, viewer.id, parentId || null, rating, body);
+      "(product_id, user_id, parent_id, root_id, depth, rating, body) " +
+      "VALUES (?, ?, ?, ?, ?, ?, ?);",
+  ).run(pid, viewer.id, parentId || null, rootId, depth, rating, body);
   redirect(`/product/${pid}`);
 }
 

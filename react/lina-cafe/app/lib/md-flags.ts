@@ -2,6 +2,12 @@
 // flags. The low three bits hold the input kind (mutually exclusive); the
 // bits above are independent booleans. Adding a property touches one bit
 // constant instead of another struct member / boolean in both codebases.
+//
+// webc_pos uses the same kind enum but a different boolean map:
+//   NULLABLE=1<<3, FK_CASCADE=1<<4, HIDDEN=1<<5, COMPUTED=1<<6,
+//   FORM_ONLY=1<<7
+// (REQUIRED here is the inverse of webc's NULLABLE; DISPLAY here is the
+// inverse of webc's FORM_ONLY).
 export const MdCol = {
   // Kind (low 3 bits) — same order as webc_pos Col_Type.
   TEXT: 0,

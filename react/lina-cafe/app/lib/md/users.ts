@@ -164,7 +164,17 @@ export const MD_USERS: MdConfig = {
           style: "stack",
           boxKey: "Event",
           sub: [
-            { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.REQUIRED },
+            {
+              name: "kind",
+              label: "Kind",
+              flags: MdCol.FK_SELECT | MdCol.REQUIRED,
+              fk: {
+                optionsSql:
+                  "SELECT id, label FROM interaction_kind_dicts ORDER BY sort_order, id;",
+                table: "interaction_kind_dicts",
+                labelCol: "label",
+              },
+            },
             { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
@@ -273,18 +283,28 @@ export const MD_CUSTOMER_INTERACTIONS: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    {
+      name: "kind",
+      label: "Kind",
+      flags: MdCol.FK_SELECT | MdCol.DISPLAY | MdCol.REQUIRED,
+      fk: {
+        optionsSql:
+          "SELECT id, label FROM interaction_kind_dicts ORDER BY sort_order, id;",
+        table: "interaction_kind_dicts",
+        labelCol: "label",
+      },
+    },
     { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
   ],
   children: [],
   write: {
     singular: "interaction",
     fallback: "/pos_users",
-    required: ["interaction_type", "raw_payload"],
+    required: ["kind", "raw_payload"],
     optional: ["user_id", "customer_id"],
-    cols: ["user_id", "customer_id", "interaction_type", "raw_payload"],
+    cols: ["user_id", "customer_id", "kind", "raw_payload"],
     numKeys: [],
-    updateCols: ["interaction_type", "raw_payload", "user_id"],
+    updateCols: ["kind", "raw_payload", "user_id"],
     softDelete: true,
   },
 };

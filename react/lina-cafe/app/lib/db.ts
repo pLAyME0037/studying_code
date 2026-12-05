@@ -13,7 +13,7 @@ const MIGRATIONS_DIR = path.join(
   "app/lib/db/migrations",
 );
 
-// Ordered migration file names (0001..0012), read from disk on first open.
+// Ordered migration file names (0001..0014), read from disk on first open.
 function migrationFiles(): { name: string; sql: string }[] {
   const files = readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith(".sql"))
@@ -49,15 +49,15 @@ const MIGRATIONS_TABLE_SQL = `CREATE TABLE IF NOT EXISTS Migrations (
 // edited file can never silently pass. Unmatched rows = history this
 // checkout does not own -> hard error (webc_pos rebuilds; this port is a
 // fresh-project DB, so failing loudly beats silently rebuilding data).
-function migrate(db: DatabaseSync): void {
-  db.exec(MIGRATIONS_TABLE_SQL);
-
+function pendingMigrations(
+  db: DatabaseSync,
+  files: { name: string; sql: string }[],
+): { name: string; sql: string }[] {
   const stored: string[] = db
     .prepare("SELECT query FROM Migrations;")
     .all()
     .map((r) => String((r as { query: unknown }).query ?? ""));
 
-  const files = migrationFiles();
   if (stored.length > files.length) {
     throw new Error(
       `webc.db: database schema is too new (${stored.length} history rows ` +
@@ -88,16 +88,23 @@ function migrate(db: DatabaseSync): void {
     );
   }
 
-  const pending = files.filter((_, i) => !matched[i]);
-  if (pending.length === 0) return;
+  return files.filter((_, i) => !matched[i]);
+}
 
-  // Migrations may swap tables other tables point at (0003 rebuilds `users`
-  // while notes.user_id references it): SQLite rejects DROP/RENAME against
-  // live FKs and PRAGMA foreign_keys is a no-op inside a transaction, so
-  // toggle it around the whole apply (webc_pos db.c same pattern).
+function migrate(db: DatabaseSync): void {
+  db.exec(MIGRATIONS_TABLE_SQL);
+  const files = migrationFiles();
+
+  // `next build` collects pages in several worker processes which all open
+  // this DB. Take the write lock BEFORE re-reading history, then re-check
+  // pending migrations under that lock: only one worker applies a DDL
+  // migration; the rest see its history rows on commit.  Migrations may
+  // swap tables other tables point at (0003 rebuilds `users`), so FKs are
+  // off for the apply; PRAGMA foreign_keys is a no-op inside a txn.
   db.exec("PRAGMA foreign_keys=OFF;");
-  db.exec("BEGIN");
+  db.exec("BEGIN IMMEDIATE");
   try {
+    const pending = pendingMigrations(db, files);
     for (const mig of pending) {
       console.log(`INFO: webc.db: applying migration ${mig.name}`);
       db.exec(mig.sql);

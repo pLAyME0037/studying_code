@@ -1,5 +1,6 @@
 import { getSessionUser } from "@/app/lib/auth";
 import { queryAll } from "@/app/lib/db";
+import { AdminChrome } from "@/app/ui/admin-chrome";
 import { SaleForm, type SaleUnit } from "./sale-form";
 
 // GET /pos/sale — src/pos/sale.c serve_pos_sale + sale_load_units. The
@@ -52,5 +53,9 @@ export default async function PosSalePage() {
   const user = await getSessionUser();
   const canSell =
     user !== null && user.staff_id !== "" && user.org_unit_id !== "";
-  return <SaleForm canSell={canSell} units={canSell ? loadUnits() : []} />;
+  return (
+    <AdminChrome title="New sale">
+      <SaleForm canSell={canSell} units={canSell ? loadUnits() : []} />
+    </AdminChrome>
+  );
 }

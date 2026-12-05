@@ -170,14 +170,14 @@ public/      # static assets (js/ ported to tiny client components where needed)
 
 7. **17 POS admin views + `/pos/sale`** ✅ (build green, lint 0 errors/9 img
    warnings, full HTTP smoke):
-   - **Engine extension** (`app/lib/master-child.ts`): field kinds date/img/
-     computed/hidden/sql/choices/inputSelect/num + `style`/`sub` composites
-     (stack/avatar/activity) + `boxKey` stacked query boxes + `fk.cascade`;
-     `MdWrite` gained `insertNull`/`defaults`/`updateCols`/`insertSql`/
-     `updateSql`; `MdConfig` gained `noCreate`/`noLive`; child writes share
-     one route; FK/date/choice/avatar/activity cell renderers; id-code and
-     numeric-choice form inputs (webc posts the label, lina posts the value
-     — same stored row, see deviations).
+   - **Engine extension** (`app/lib/master-child.ts`): one `flags` bitmask
+     per field (kind + booleans, see the post-slice-7 refactor below) +
+     `style`/`sub` composites (stack/avatar/activity) + `boxKey` stacked
+     query boxes; `MdWrite` gained `insertNull`/`defaults`/`updateCols`/
+     `insertSql`/`updateSql`; `MdConfig` gained `noCreate`/`noLive`; child
+     writes share one route; FK/date/choice/avatar/activity cell renderers;
+     id-code and numeric-choice form inputs (webc posts the label, lina
+     posts the value — same stored row, see deviations).
    - **Configs**: `app/lib/md/{categories,products,variants,stocks,
      product-images,orders,order-items,payments,deliveries,shifts,
      customers,staff,org,roles,permissions,i18n,config,alerts,finance,audit,
@@ -222,6 +222,65 @@ public/      # static assets (js/ ported to tiny client components where needed)
      (`product_images` update keeps the stored file when the file part is
      empty; a category may pick itself as parent).
    - `finance`/`audit` are read-only, verified against `finance.c`/`audit.c`.
+
+### Post-slice-7 refactor — one flags word per column/field (2026-12-03)
+
+Both codebases now describe a column/field with a single bitmask instead of
+parallel members (`type`/`nullable`/`fk_cascade`/`hidden`/`computed` in
+webc_pos; `display`/`num`/`date`/`img`/`required`/`computed`/`hidden`/
+`inputSelect`/`fk.cascade` in lina-cafe). The low 3 bits are the input kind
+(same enum order on both sides); the higher bits are independent booleans.
+
+| bit | webc_pos (`MD_Column.flags`) | lina-cafe (`MdField.flags`) |
+|-----|------------------------------|-----------------------------|
+| 0–2 | kind: TEXT/NUM/DATE/TEXTAREA/FK_SELECT/INPUT_SELECT/IMG/COMPOSITE (`TYPE_MASK 7`) | same kind enum (`MdCol.TYPE_MASK 7`) |
+| 3 | `MD_COL_NULLABLE` | `MdCol.DISPLAY` |
+| 4 | `MD_COL_FK_CASCADE` | `MdCol.REQUIRED` |
+| 5 | `MD_COL_HIDDEN` | `MdCol.COMPUTED` |
+| 6 | `MD_COL_COMPUTED` | `MdCol.HIDDEN` |
+| 7 | `MD_COL_FORM_ONLY` | `MdCol.FK_CASCADE` |
+
+- **webc_pos**: `MD_FIELD`/`MD_FK`/`MD_CHOICE`/`MD_INPUT_SELECT` take the
+  whole flag word; `MD_STACK`/`MD_AVATAR`/`MD_ACTIVITY` set
+  `COL_TYPE_COMPOSITE` explicitly. The engine and templates read through
+  `md_col_type`/`nullable`/`fk_cascade`/`hidden`/`computed`/`form_only`,
+  never the old struct members. `MD_COL_FORM_ONLY` is webc's opt-out
+  counterpart to lina's opt-in `DISPLAY`: the geo master configs use it
+  for the code/parent-FK inputs the table hides (`md_display_count` drives
+  thead/td/colspan).
+- **lina-cafe**: constants/helpers live in `app/lib/md-flags.ts` (cycle-free
+  — configs must not import `master-child.ts`). `MdField` has only
+  `flags?: number`; the engine/UI use `mdKind`/`mdHas`; every config carries
+  an explicit kind (composite included), never inferred from `fk`/`sub`.
+- **Verification (2026-12-04)**: webc `./build.sh` green; full suite green —
+  126/126 HTTP, 429/429 POS, 187/187 shop, 48/48 role, 187/187 contract,
+  41/41 MySQL, 6/6 HTTPS (geo/img skipped: no browser deps). Lina
+  `npm run build` green, lint 0 errors/9 img warnings, all engine pages +
+  `/pos/sale` return 200; thead labels and query-box columns match webc on
+  every page (provinces now Code…Created, districts/communes get the geo
+  form-only code + parent FK on both sides).
+- **Test-gap fixes (2026-12-04)**: the 17 POS + 3 contract failures were
+  real gaps, not refactor damage, and are now closed: provinces displays
+  `prov_id` + `created_at`; geo create/edit forms carry the code and
+  province/district FK (webc `MD_COL_FORM_ONLY`, lina form-only `DISPLAY`
+  fields already did); the master Actions header and the trash-view child
+  create form are gated consistently; the filter assertions count master
+  rows (child rows legitimately share `data-row-id`). A first webc run after
+  the refactor also exposed a dropped assignment in `md_col_load_options`'s
+  growth branch (`cap = (cap == 0) ? 8 : cap * 2;`), which had corrupted the
+  heap on `/pos/products`; restored. The webc sidebar's static nav array was
+  also reworked into a growable list; that path dropped every continuation
+  row (`group == NULL` was rejected and the buffer was re-`malloc`ed per
+  insert, losing entries), so only the 10 group heads rendered and the page
+  segfaulted. `nav_items_add` now `realloc`s, treats `group` as optional, and
+  keeps the original `nav_au == NULL -> show all` visibility rule.
+- **Sidebar i18n (2026-12-04)**: nav group/label strings now resolve through
+  `tr("nav." + label)`, seeded by `0013_nav_i18n` (km + en, all 39 keys).
+  Keys are namespaced so they no longer collide with page-title/empty-state
+  literals (`Products`, `Provinces`, ...); both sidebars keep `"None"` as the
+  fallback so a nav row added without a seed row is visible on the page.
+  Lina's migration copy (`app/lib/db/migrations/0013_nav_i18n.sql`) mirrors
+  the webc sqlite file byte-for-byte; MySQL history assertion is now 13.
 
 ### Post-slice-6 fixes (2026-11-28, from the user's dev console)
 
@@ -273,6 +332,22 @@ public/      # static assets (js/ ported to tiny client components where needed)
   numbers), login → dashboard works, km/en switch works.
 - Style: eyeball diff vs webc_pos on :8080 (same tokens/classes).
 
+- **Chrome/style parity (2026-12-05)**: `/pos/sale` was the only admin page
+  rendering without `AdminChrome`, so webc's sidebar/header/footer were
+  missing; it now wraps `SaleForm` in `<AdminChrome title="New sale">`.
+  Admin titles also regain webc's `layout/header.h.tt` prefix
+  (`Example WebC Site - X`) via `title.template` on the `(admin)`, `pos`,
+  `users`, `notes` layouts; the two top-level `users`/`notes` pages use
+  `title.absolute` because Next skips the leaf layout template there.
+  Static + rendered class-token diffs against every webc `.h.tt` (sidebar,
+  header/footer, master-child/child rows, pagination, shop, auth, notes,
+  users, dashboard) show no remaining webc-only classes; leftovers are
+  child-tab content lina loads lazily. Unknown paths now render webc's
+  `serve_error` markup (`app/not-found.tsx`: `p-8` / `text-3xl font-bold`
+  + `404 Not Found` title) instead of Next's default 404 page.
+  `npm run build` green; lint 0 errors
+  (9 existing `<img>` warnings); live titles/sidebar/footer verified.
+
 ### Head-to-head vs webc_pos (2026-11-25, both live: :8080 vs :3100)
 
 - **Cart**: `POST /cart/add product_id=sd-prod-001 qty=3` → both 303 `/cart`,
@@ -289,6 +364,37 @@ public/      # static assets (js/ ported to tiny client components where needed)
   label once in DOM + once in payload).
 - Login parity: both 303 `/dashboard` (webc `303 Unknown` statusText = its
   normal redirect; lina `303 See Other`).
+
+### Review/interaction scale (2026-12-05)
+
+`product_reviews` and `customer_interactions` were the only tables still
+designed for toy volumes (per-page `COUNT(*)`/`AVG()`, unindexed thread
+reads, JSON-only interaction kind). Migration `0014_review_scale`
+(webc `migrations/0014_review_scale/{sqlite3,mysql,postgres}.sql`,
+lina mirror `app/lib/db/migrations/0014_review_scale.sql`) fixes both:
+
+- `product_reviews`: `root_id`/`depth` thread metadata (flattened two-level
+  UI still), `flags`, `like_count`, `reply_count`, feed/rating indexes,
+  one live root review per product+user (partial unique on SQLite/Postgres,
+  generated key on MySQL). `products` gains
+  `review_count/rating_count/rating_sum/comment_count` and
+  `product_review_stars(product_id, rating, count)` so the product page is
+  O(1); SQLite triggers keep counters exact through soft-delete cascades,
+  C/TS writers apply the same deltas on MySQL/Postgres.
+- `customer_interactions`: `interaction_type TEXT` -> `kind INTEGER`
+  (`interaction_kind_dicts`, still a FK select in POS), `flags`, and
+  `customer_interaction_kinds(interaction_id, kind)` edge rows for future
+  multi-kind tagging. `raw_payload` remains the JSON event log. SQLite
+  triggers mirror each write into the edge table; the MySQL/Postgres POS
+  writer inserts/updates the edge row explicitly.
+- `db.ts` migration apply now uses `BEGIN IMMEDIATE` and re-reads history
+  under the lock: `next build` workers race to open the DB, and a DDL
+  rebuild must be applied exactly once.
+
+Verification: webc full suite green (HTTP 126/0, POS 430/0, shop 183/0,
+role 48/0, contract 187/0, MySQL 41/0, HTTPS 6/0). Lina `npm run build`
+green; lint 0 errors / 9 img warnings. Shop tests now assert the review
+root uniqueness 409 and counter-backed star/avg rendering.
 
 ## Out of scope (phase 1)
 

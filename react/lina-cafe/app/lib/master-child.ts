@@ -226,9 +226,10 @@ export const MD_PROVINCES: MdConfig = {
   readOnly: false,
   createOnly: false,
   fields: [
-    { name: "prov_id", label: "Code", flags: MdCol.TEXT | MdCol.REQUIRED },
+    { name: "prov_id", label: "Code", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     { name: "name_kh", label: "Khmer Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
     { name: "name_en", label: "English Name", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "created_at", label: "Created", flags: MdCol.DATE | MdCol.DISPLAY | MdCol.COMPUTED },
   ],
   children: [
     {

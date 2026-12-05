@@ -325,7 +325,7 @@ export async function Sidebar() {
               <Fragment key={item.path}>
                 {item.group !== null && groupOn[ni] && (
                   <div className="px-2 py-1 text-xs font-semibold uppercase tracking-wide text-overlay0 bg-surface0/60 nav-label">
-                    {tr(item.group, item.group)}
+                    {tr("nav." + item.group, "None")}
                   </div>
                 )}
                 {visible[ni] && (
@@ -350,11 +350,11 @@ export async function Sidebar() {
                         />
                       </svg>
                       <span className="ml-3 text-sm font-medium whitespace-nowrap flex-1 nav-label">
-                        {tr(item.label, item.label)}
+                        {tr("nav." + item.label, "None")}
                       </span>
                     </Link>
                     <div className="sidebar-tooltip">
-                      {tr(item.label, item.label)}
+                      {tr("nav." + item.label, "None")}
                     </div>
                   </div>
                 )}

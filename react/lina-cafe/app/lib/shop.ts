@@ -17,7 +17,7 @@ export async function shopName(): Promise<string> {
       "WHERE config_key = 'pos.shop_name' AND deleted_at IS NULL;",
   );
   const v = row?.config_value;
-  return v ? v : "ហាង POS";
+  return v ? v : "POS TEMP NAME";
 }
 
 // shop_money(v) = "%.2f $"
@@ -105,21 +105,14 @@ const num = (v: SqlNum): number => (v === null || v === undefined ? 0 : Number(v
 
 export const getProduct = cache(
   (id: string, viewerId: string): ProductBundle | null => {
-    // Product row + rating summary + comment count (scalar subqueries keep
-    // it one round trip over the product's own index).
+    // Product row + denormalized rating/comment counters (0014). The page
+    // never COUNTs or AVGs the whole review table.
     const p = queryOne<Record<string, SqlNum>>(
       "SELECT p.name, p.sku, p.base_price, c.name AS cat_name, " +
         "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s " +
         "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) AS stock, " +
-        "p.category_id, " +
-        "(SELECT ROUND(AVG(r.rating), 1) FROM product_reviews r " +
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL " +
-        "    AND r.rating IS NOT NULL) AS avg_rating, " +
-        "(SELECT COUNT(*) FROM product_reviews r " +
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL " +
-        "    AND r.rating IS NOT NULL) AS rating_count, " +
-        "(SELECT COUNT(*) FROM product_reviews r " +
-        "  WHERE r.product_id = p.id AND r.deleted_at IS NULL) AS comment_count, " +
+        "p.category_id, p.review_count, p.rating_count, p.rating_sum, " +
+        "p.comment_count, " +
         "COALESCE((SELECT SUM(oi.quantity) FROM order_items oi " +
         "  WHERE oi.product_id = p.id AND oi.deleted_at IS NULL), 0) AS sold " +
         "FROM products p JOIN categories c ON c.id = p.category_id " +
@@ -128,13 +121,11 @@ export const getProduct = cache(
     );
     if (!p) return null;
 
-    // Star distribution (at most 5 rows), index 1..5.
+    // Star distribution (at most 5 rows) from the 0014 histogram.
     const starCount = [0, 0, 0, 0, 0, 0];
     const stars = queryAll<{ rating: SqlNum; c: SqlNum }>(
-      "SELECT rating, COUNT(*) AS c FROM product_reviews " +
-        "WHERE product_id = ? AND deleted_at IS NULL " +
-        "  AND rating IS NOT NULL " +
-        "GROUP BY rating;",
+      "SELECT rating, count AS c FROM product_review_stars " +
+        "WHERE product_id = ? AND count > 0;",
       id,
     );
     for (const s of stars) {
@@ -154,17 +145,16 @@ export const getProduct = cache(
       image: r.image ? String(r.image) : "",
     }));
 
-    // Section 3a: root reviews (newest first) with like counts.
+    // Section 3a: root reviews (newest first) with counter-cached likes.
     const roots = queryAll<Record<string, SqlNum>>(
       "SELECT r.id, u.name AS user_name, r.created_at, r.body, r.rating, " +
-        "(SELECT COUNT(*) FROM review_likes l " +
-        "  WHERE l.review_id = r.id) AS likes, " +
+        "r.like_count AS likes, " +
         "(SELECT COUNT(*) FROM review_likes l " +
         "  WHERE l.review_id = r.id AND l.user_id = ?) AS liked " +
         "FROM product_reviews r JOIN users u ON u.id = r.user_id " +
         "WHERE r.product_id = ? AND r.deleted_at IS NULL " +
         "  AND r.parent_id IS NULL " +
-        "ORDER BY r.created_at DESC LIMIT 6;",
+        "ORDER BY r.created_at DESC, r.id DESC LIMIT 6;",
       viewerId,
       id,
     ).map((r) => reviewRow(r, ""));
@@ -176,15 +166,14 @@ export const getProduct = cache(
       const ph = roots.map(() => "?").join(",");
       replies = queryAll<Record<string, SqlNum>>(
         "SELECT r.id, r.parent_id, u.name AS user_name, r.created_at, r.body, " +
-          "(SELECT COUNT(*) FROM review_likes l " +
-          "  WHERE l.review_id = r.id) AS likes, " +
+          "r.like_count AS likes, " +
           "(SELECT COUNT(*) FROM review_likes l " +
           "  WHERE l.review_id = r.id AND l.user_id = ?) AS liked " +
           "FROM product_reviews r JOIN users u ON u.id = r.user_id " +
           "WHERE r.deleted_at IS NULL AND r.parent_id IN (" +
           ph +
           ") " +
-          "ORDER BY r.created_at ASC LIMIT 100;",
+          "ORDER BY r.created_at ASC, r.id ASC LIMIT 100;",
         viewerId,
         ...roots.map((r) => r.id),
       ).map((r) => reviewRow(r, r.parent_id ? String(r.parent_id) : ""));
@@ -252,7 +241,10 @@ export const getProduct = cache(
       catId,
       price: num(p.base_price),
       stock: num(p.stock),
-      avgRating: num(p.avg_rating),
+      avgRating:
+        num(p.rating_count) > 0
+          ? Math.round((num(p.rating_sum) / num(p.rating_count)) * 10) / 10
+          : 0,
       ratingCount: Math.trunc(num(p.rating_count)),
       commentCount: Math.trunc(num(p.comment_count)),
       sold: Math.trunc(num(p.sold)),

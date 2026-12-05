@@ -1789,7 +1789,6 @@ async function MasterFullPage({
   const fkOptions = loadFkOptions(config.fields);
   const display = mdDisplayCols(config);
   const searchActive = mdSearchOn(terms);
-  const editable = !config.readOnly && !config.createOnly;
 
   return (
     <AdminChrome title={config.title}>
@@ -1896,11 +1895,9 @@ async function MasterFullPage({
                     {tr(c.label, c.label)}
                   </th>
                 ))}
-                {/* webc gates this header on having children too, so a
-                    child-less master ships 4 th / 5 td — kept verbatim. */}
-                {editable && config.children.length > 0 && (
-                  <th className="py-1 pl-3 font-semibold">Actions</th>
-                )}
+                {/* webc always renders the Actions header (every master row
+                    carries its actions cell), so keep the columns aligned. */}
+                <th className="py-1 pl-3 font-semibold">Actions</th>
               </tr>
               <QueryRow
                 config={config}

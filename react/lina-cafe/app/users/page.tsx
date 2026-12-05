@@ -28,7 +28,9 @@ type UserRow = {
 };
 
 export async function generateMetadata() {
-  return { title: "Users" };
+  // Next skips the leaf layout's title.template for a page at the same
+  // segment, so these two top-level admin pages carry the full title.
+  return { title: { absolute: "Example WebC Site - Users" } };
 }
 
 // user.h.tt's inline avatar fallback (verbatim data URI).

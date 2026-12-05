@@ -79,7 +79,16 @@ export const MD_CUSTOMERS: MdConfig = {
           style: "stack",
           boxKey: "Event",
           sub: [
-            { name: "interaction_type", label: "Kind", flags: MdCol.TEXT | MdCol.REQUIRED },
+            {
+              name: "kind",
+              label: "Kind", flags: MdCol.FK_SELECT | MdCol.REQUIRED,
+              fk: {
+                optionsSql:
+                  "SELECT id, label FROM interaction_kind_dicts ORDER BY sort_order, id;",
+                table: "interaction_kind_dicts",
+                labelCol: "label",
+              },
+            },
             { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
