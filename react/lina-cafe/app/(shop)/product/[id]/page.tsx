@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getI18n } from "@/app/lib/i18n";
 import { getSessionUser } from "@/app/lib/auth";
 import { money, firstGlyph, getProduct } from "@/app/lib/shop";
+import { SHOP_ACT, shopActivity } from "@/app/lib/shop-activity";
 import {
   cartAdd,
   cartBuyNow,
@@ -77,6 +78,11 @@ export default async function ProductPage({ params }: PageProps) {
   const viewer = await getSessionUser();
   const p = getProduct(id, viewer ? viewer.id : "");
   if (!p) notFound();
+
+  await shopActivity(SHOP_ACT.VIEW, {
+    product_id: p.id,
+    product_name: p.name,
+  });
 
   const stockI = Math.trunc(p.stock);
   const soldI = p.sold;

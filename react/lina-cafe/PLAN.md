@@ -396,6 +396,37 @@ role 48/0, contract 187/0, MySQL 41/0, HTTPS 6/0). Lina `npm run build`
 green; lint 0 errors / 9 img warnings. Shop tests now assert the review
 root uniqueness 409 and counter-backed star/avg rendering.
 
+### Activity + blame protocol (2026-12-07)
+
+Migration `0015_activity_blame` (webc
+`migrations/0015_activity_blame/{sqlite3,mysql,postgres}.sql`, lina mirror
+`app/lib/db/migrations/0015_activity_blame.sql`) turns the two activity
+tables into trackers:
+
+- `audit_logs` gains `actor_role`, `ip`, `user_agent`, `request_path`,
+  `reason`, `severity` (INFO/WARN/CRITICAL) and `source`
+  (POS/STORE/AUTH/APP), plus tracker indexes. Every admin mutation (generic
+  POS CRUD, sale/payment, stock/import/shop admin, notes API, auth
+  login/signup/logout/switch) writes one row inside the same transaction,
+  so a failed audit write rolls the mutation back. Auth events stay inside
+  the `action` CHECK by logging `sessions` rows (login=INSERT,
+  logout=DELETE, switch=UPDATE).
+- `customer_interactions` gains `visitor_id` (long-lived `webc_vid` device
+  cookie minted by `proxy.ts`, anonymous included) and `source`. The
+  storefront logs VIEW/CART_TOUCH/PURCHASE/REVIEW/LIKE for every visitor;
+  SQLite's 0014 triggers still mirror kind into the edge table.
+- `/pos/audit` mirrors webc's upgraded page: actor/role/action/table/
+  record/severity/source/IP/path/reason/before-after diff/timestamp, with
+  per-column `?q_<col>` filters, severity badges and red/green diffs.
+- The Activity child tabs on `/pos/customers` and `/pos/users` show
+  `Visitor`, `Source` and `Flags`, so anonymous storefront rows are
+  readable from the POS UI.
+
+Verification: webc full suite green (HTTP 126/0, POS 434/0, shop 187/0,
+role 48/0, contract 187/0, MySQL 41/0 with 15 history rows, HTTPS 6/0).
+Lina `npm run build` green; smoke test shows the 14-column audit page and
+anonymous VIEW rows carrying `visitor_id`.
+
 ## Out of scope (phase 1)
 
 Reports beyond the 17 admin views, `/version`, `/people`, `/lang` full page,

@@ -178,6 +178,10 @@ export const MD_USERS: MdConfig = {
             { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
+        // Same 0015 blame columns as the customer-scoped Activity tab.
+        { name: "visitor_id", label: "Visitor", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "source", label: "Source", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "flags", label: "Flags", flags: MdCol.NUM | MdCol.DISPLAY },
       ],
       fkOptionsSql:
         "SELECT id, username FROM users WHERE id = ? ORDER BY username ASC;",

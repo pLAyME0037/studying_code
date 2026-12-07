@@ -8,6 +8,13 @@ import {
   redirect302,
   uniquePage,
 } from "@/app/lib/crud";
+import {
+  auditActor,
+  auditLastInsertId,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "@/app/lib/audit";
 
 // POST /notes/create — webc_pos SERVE_CREATE(notes): required title+body
 // keys (missing key or empty title -> 400), one txn, 302 back to /notes.
@@ -26,10 +33,21 @@ export async function POST(request: NextRequest): Promise<Response> {
     userId = request.nextUrl.searchParams.get("user_id") ?? "";
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
     db.prepare(
       "INSERT INTO Notes (user_id, title, body) VALUES (?, ?, ?);",
     ).run(userId.length > 0 ? userId : null, title, body);
+    const nid = auditLastInsertId("Notes");
+    auditLog({
+      request: reqInfo,
+      table: "notes",
+      recordId: nid ?? "",
+      action: "INSERT",
+      newValues: nid ? auditSnapshot("Notes", nid) : null,
+      actor,
+    });
   });
   if (msg !== null) {
     if (isUniqueMsg(msg)) return uniquePage("note", msg);

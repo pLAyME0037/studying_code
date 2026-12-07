@@ -1,6 +1,13 @@
 import type { NextRequest } from "next/server";
 import { db, queryAll } from "@/app/lib/db";
 import { dbRun, errorPage, okJson } from "@/app/lib/crud";
+import {
+  auditActor,
+  auditLastInsertId,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "@/app/lib/audit";
 
 // /api/notes — webc_pos serve_notes_api (src/notes/notes.c): GET dumps the
 // whole list as JSON (id/title/created_at/body, NULL -> ""), POST/PUT/DELETE
@@ -62,6 +69,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     return errorPage(400, "400 Bad Request");
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
     // The JSON API carries no user_id (create_note's optional third value
     // is absent -> SQL NULL), same as webc.
@@ -69,6 +78,15 @@ export async function POST(request: NextRequest): Promise<Response> {
       title,
       text,
     );
+    const nid = auditLastInsertId("Notes");
+    auditLog({
+      request: reqInfo,
+      table: "notes",
+      recordId: nid ?? "",
+      action: "INSERT",
+      newValues: nid ? auditSnapshot("Notes", nid) : null,
+      actor,
+    });
   });
   if (msg !== null) return errorPage(500, "500 Internal Server Error");
   return okJson();
@@ -87,12 +105,24 @@ export async function PUT(request: NextRequest): Promise<Response> {
     return errorPage(400, "400 Bad Request");
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
+    const oldValues = auditSnapshot("Notes", id);
     db.prepare("UPDATE Notes SET title = ?, body = ? WHERE id = ?;").run(
       title,
       text,
       id,
     );
+    auditLog({
+      request: reqInfo,
+      table: "notes",
+      recordId: id,
+      action: "UPDATE",
+      oldValues,
+      newValues: auditSnapshot("Notes", id),
+      actor,
+    });
   });
   if (msg !== null) return errorPage(500, "500 Internal Server Error");
   return okJson();
@@ -106,8 +136,19 @@ export async function DELETE(request: NextRequest): Promise<Response> {
     return errorPage(400, "400 Bad Request");
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
+    const oldValues = auditSnapshot("Notes", id);
     db.prepare("DELETE FROM Notes WHERE id = ?;").run(id);
+    auditLog({
+      request: reqInfo,
+      table: "notes",
+      recordId: id,
+      action: "DELETE",
+      oldValues,
+      actor,
+    });
   });
   if (msg !== null) return errorPage(500, "500 Internal Server Error");
   return okJson();

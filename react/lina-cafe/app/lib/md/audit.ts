@@ -1,10 +1,12 @@
 import type { MdConfig } from "@/app/lib/master-child";
 import { MdCol } from "@/app/lib/md-flags";
 
-// src/pos/audit.c md_audit_columns + serve_pos_audit: audit_logs is a
-// read_only view (soft_delete 1) and route.c registers GET only, so no
-// create form and no edit/delete/restore buttons render. Changes is an
-// MD_STACK cell and created_at is a computed COL_TYPE_DATE.
+// src/pos/audit.c md_audit_columns + serve_pos_audit: audit_logs is the
+// system blame tracker (read_only, soft_delete 1; route.c registers GET
+// only). Every admin mutation writes one row from app/lib/audit.ts with
+// actor, role, request path, client IP, reason and before/after JSON. The
+// per-column filter row filters by actor, action, table, severity, source,
+// path, reason and timestamp.
 export const MD_AUDIT: MdConfig = {
   table: "audit_logs",
   title: "Audit",
@@ -26,15 +28,27 @@ export const MD_AUDIT: MdConfig = {
         labelCol: "name",
       },
     },
-    { name: "table_name", label: "Table", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
-    { name: "record_id", label: "Record ID", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "actor_role", label: "Role", flags: MdCol.TEXT | MdCol.DISPLAY },
     { name: "action", label: "Action", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
-    // MD_STACK("Changes", MD_FIELD("old_values", "Before", COL_TYPE_TEXTAREA,
-    // .nullable = true), MD_FIELD("new_values", "After", ...)).
+    { name: "table_name", label: "Table", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    { name: "record_id", label: "Record", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
+    // MD_BADGE("Severity", MD_FIELD("severity", ...)) — red/amber/blue pill.
+    {
+      name: "severity",
+      label: "Severity", flags: MdCol.COMPOSITE | MdCol.DISPLAY | MdCol.COMPUTED,
+      style: "badge",
+      boxKey: "severity",
+      sub: [{ name: "severity", label: "Severity", flags: MdCol.TEXT }],
+    },
+    { name: "source", label: "Source", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "ip", label: "IP", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "request_path", label: "Path", flags: MdCol.TEXT | MdCol.DISPLAY },
+    { name: "reason", label: "Reason", flags: MdCol.TEXT | MdCol.DISPLAY },
+    // MD_DIFF("Before / After", old_values, new_values).
     {
       name: "changes",
-      label: "Changes", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
-      style: "stack",
+      label: "Before / After", flags: MdCol.COMPOSITE | MdCol.DISPLAY,
+      style: "diff",
       boxKey: "Changes",
       sub: [
         { name: "old_values", label: "Before", flags: MdCol.TEXT },

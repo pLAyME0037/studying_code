@@ -71,6 +71,13 @@ import {
 } from "./crud";
 import { MdCol, mdHas } from "./md-flags";
 import {
+  auditActor,
+  auditLastInsertId,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "./audit";
+import {
   type PageInfo,
   type Query,
   firstOf,
@@ -105,7 +112,7 @@ export type MdField = {
   sql?: string; // read_sql expression — SELECT `(<sql>) AS <name>`,
   // raw expression in WHERE/CAST search (webc md_col_sql)
   choices?: MdChoice[]; // MD_CHOICE — <select> over literal values
-  style?: "stack" | "avatar" | "activity"; // composite cell renderer
+  style?: "stack" | "avatar" | "activity" | "badge" | "diff"; // composite cell renderer
   sub?: MdField[]; // composite sub columns (stacked cell + form inputs)
   boxKey?: string; // query-row key when it differs from name (webc
   // composites are name-NULL and key their box on the label)
@@ -898,6 +905,17 @@ function writeOutcome(msg: string | null, write: MdWrite): Response | null {
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
+// Delete/restore forms carry no required body; a missing/odd content-type
+// must not turn the audit reason read into a 500.
+async function auditReason(request: NextRequest): Promise<string> {
+  try {
+    const form = await request.formData();
+    return formText(form, "reason") ?? "";
+  } catch {
+    return "";
+  }
+}
+
 // SERVE_CREATE(plural, singular, fields, opt_fields).
 export function mdCreateHandler(target: WriteTarget) {
   const insert = buildInsertSql(target);
@@ -917,8 +935,21 @@ export function mdCreateHandler(target: WriteTarget) {
       }
       return v;
     });
+    const actor = await auditActor();
+    const reqInfo = auditRequestFromNext(request);
+    const reason = formText(form, "reason") ?? "";
     const msg = dbRun(() => {
       db.prepare(insert).run(...binds);
+      const id = auditLastInsertId(target.table);
+      auditLog({
+        request: reqInfo,
+        table: target.table,
+        recordId: id ?? "",
+        action: "INSERT",
+        newValues: id ? auditSnapshot(target.table, id) : null,
+        reason,
+        actor,
+      });
     });
     const err = writeOutcome(msg, write);
     if (err) return err;
@@ -937,8 +968,22 @@ export function mdUpdateHandler(target: WriteTarget) {
     const vals = extractFields(form, request.nextUrl.searchParams, write);
     if (vals instanceof Response) return vals;
     const binds = (write.updateCols ?? write.cols).map((c) => vals[c]);
+    const actor = await auditActor();
+    const reqInfo = auditRequestFromNext(request);
+    const reason = formText(form, "reason") ?? "";
     const msg = dbRun(() => {
+      const oldValues = auditSnapshot(target.table, id);
       db.prepare(update).run(...binds, id);
+      auditLog({
+        request: reqInfo,
+        table: target.table,
+        recordId: id,
+        action: "UPDATE",
+        oldValues,
+        newValues: auditSnapshot(target.table, id),
+        reason,
+        actor,
+      });
     });
     const err = writeOutcome(msg, write);
     if (err) return err;
@@ -953,8 +998,22 @@ export function mdDeleteHandler(target: WriteTarget) {
   return async function POST(request: NextRequest, { params }: RouteCtx): Promise<Response> {
     const { id } = await params;
     if (!idValid(id)) return errorPage(404, "404 Not Found");
+    const actor = await auditActor();
+    const reqInfo = auditRequestFromNext(request);
+    const reason = await auditReason(request);
     const msg = dbRun(() => {
+      const oldValues = auditSnapshot(table, id);
       db.prepare(sql).run(id);
+      auditLog({
+        request: reqInfo,
+        table,
+        recordId: id,
+        action: "SOFT_DELETE",
+        oldValues,
+        newValues: auditSnapshot(table, id),
+        reason,
+        actor,
+      });
     });
     if (msg !== null) return errorPage(500, "500 Internal Server Error");
     return redirect302(request, write.fallback);
@@ -967,8 +1026,22 @@ export function mdRestoreHandler(target: WriteTarget) {
   return async function POST(request: NextRequest, { params }: RouteCtx): Promise<Response> {
     const { id } = await params;
     if (!idValid(id)) return errorPage(404, "404 Not Found");
+    const actor = await auditActor();
+    const reqInfo = auditRequestFromNext(request);
+    const reason = await auditReason(request);
     const msg = dbRun(() => {
+      const oldValues = auditSnapshot(table, id);
       db.prepare(sql).run(id);
+      auditLog({
+        request: reqInfo,
+        table,
+        recordId: id,
+        action: "RESTORE",
+        oldValues,
+        newValues: auditSnapshot(table, id),
+        reason,
+        actor,
+      });
     });
     if (msg !== null) return errorPage(500, "500 Internal Server Error");
     return redirect302(request, write.fallback);

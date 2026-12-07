@@ -13,7 +13,7 @@ const MIGRATIONS_DIR = path.join(
   "app/lib/db/migrations",
 );
 
-// Ordered migration file names (0001..0014), read from disk on first open.
+// Ordered migration file names (0001..0015), read from disk on first open.
 function migrationFiles(): { name: string; sql: string }[] {
   const files = readdirSync(MIGRATIONS_DIR)
     .filter((f) => f.endsWith(".sql"))

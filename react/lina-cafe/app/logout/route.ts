@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { db } from "@/app/lib/db";
-import { SID_COOKIE, activeSession } from "@/app/lib/auth";
+import { SID_COOKIE, activeSession, getSessionUser } from "@/app/lib/auth";
+import { auditLog, auditRequestFromNext } from "@/app/lib/audit";
 
 // GET + POST /logout — webc_pos serve_auth_logout: drop this session AND
 // every session of the browser's switch_group (a logout signs the whole
@@ -8,6 +9,15 @@ import { SID_COOKIE, activeSession } from "@/app/lib/auth";
 async function logout(request: NextRequest): Promise<Response> {
   const active = await activeSession();
   if (active) {
+    const me = await getSessionUser();
+    auditLog({
+      request: auditRequestFromNext(request),
+      table: "sessions",
+      recordId: active.sid,
+      action: "DELETE",
+      severity: "WARN",
+      actor: { id: me?.id ?? "", role: me?.role ?? "" },
+    });
     db.prepare(
       "DELETE FROM user_sessions WHERE id = ? OR switch_group = ?;",
     ).run(active.sid, active.group);

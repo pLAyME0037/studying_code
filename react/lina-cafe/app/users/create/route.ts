@@ -8,6 +8,13 @@ import {
   redirect302,
   uniquePage,
 } from "@/app/lib/crud";
+import {
+  auditActor,
+  auditLastInsertId,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "@/app/lib/audit";
 import { saveUploadedImage } from "@/app/lib/upload";
 
 // POST /users/create — webc_pos SERVE_CREATE(users): five required text
@@ -42,6 +49,8 @@ export async function POST(request: NextRequest): Promise<Response> {
     picUrl = up.url;
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
     db.prepare(
       "INSERT OR REPLACE INTO Users " +
@@ -55,6 +64,15 @@ export async function POST(request: NextRequest): Promise<Response> {
       phone,
       picUrl.length > 0 ? picUrl : null,
     );
+    const uid = auditLastInsertId("Users");
+    auditLog({
+      request: reqInfo,
+      table: "users",
+      recordId: uid ?? "",
+      action: "INSERT",
+      newValues: uid ? auditSnapshot("Users", uid) : null,
+      actor,
+    });
   });
   if (msg !== null) {
     if (isUniqueMsg(msg)) return uniquePage("user", msg);

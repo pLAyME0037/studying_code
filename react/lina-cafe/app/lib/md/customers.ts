@@ -92,6 +92,12 @@ export const MD_CUSTOMERS: MdConfig = {
             { name: "raw_payload", label: "Payload", flags: MdCol.TEXT | MdCol.REQUIRED },
           ],
         },
+        // 0015 blame: anonymous storefront rows carry the webc_vid device id
+        // and the source that wrote them (STORE/POS/...); flags holds the
+        // EDITED/PINNED/SYSTEM/PRIVATE bits (0014).
+        { name: "visitor_id", label: "Visitor", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "source", label: "Source", flags: MdCol.TEXT | MdCol.DISPLAY },
+        { name: "flags", label: "Flags", flags: MdCol.NUM | MdCol.DISPLAY },
       ],
       fkOptionsSql: "SELECT id, id FROM customers WHERE id = ?;",
       fkTable: "customers",

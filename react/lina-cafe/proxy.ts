@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { randomUUID } from "node:crypto";
 import { db } from "@/app/lib/db";
 import { SID_COOKIE } from "@/app/lib/auth";
 import { errorPage, idValid } from "@/app/lib/crud";
@@ -315,6 +316,17 @@ export function proxy(request: NextRequest): NextResponse | Response {
   if (badChild) return badChild;
 
   const res = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // Storefront device id (webc_pos shop_visitor_id): minted once per browser
+  // and kept for a year so anonymous VIEW/CART activity can be correlated.
+  if (!request.cookies.get("webc_vid")?.value) {
+    res.cookies.set("webc_vid", randomUUID(), {
+      path: "/",
+      httpOnly: true,
+      sameSite: "lax",
+      maxAge: 365 * 24 * 60 * 60,
+    });
+  }
 
   // Per-page session cookie (webc paging.c: valid ?per_page= wins and is
   // stored clamped, Path=/ HttpOnly SameSite=Lax, one year).

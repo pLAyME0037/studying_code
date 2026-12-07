@@ -6,10 +6,17 @@
 // with a stock_ledger row each, and a COMPLETED CASH payment. Every money
 // figure is re-derived from the database — the form only names units.
 import { randomUUID } from "node:crypto";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/app/lib/auth";
 import { db } from "@/app/lib/db";
 import { formText } from "@/app/lib/crud";
+import {
+  auditLastInsertId,
+  auditLog,
+  auditRequestFromHeaders,
+  auditSnapshot,
+} from "@/app/lib/audit";
 
 const SALE_MAX_LINES = 64;
 const SALE_MAX_STOCK_ROWS = 16;
@@ -86,6 +93,8 @@ export async function completeSale(
   const orderId = randomUUID();
   const orderNumber = `POS-${orderDate()}-${randomUUID().replace(/-/g, "").slice(0, 8)}`;
   const subtotalText = money(subtotal);
+  const reqInfo = auditRequestFromHeaders("/pos/sale", await headers());
+  const actor = { id: user.id, role: user.role };
 
   db.exec("BEGIN");
   try {
@@ -103,6 +112,14 @@ export async function completeSale(
         subtotalText,
         subtotalText,
       );
+      auditLog({
+        request: reqInfo,
+        table: "orders",
+        recordId: orderId,
+        action: "INSERT",
+        newValues: auditSnapshot("orders", orderId),
+        actor,
+      });
     } catch {
       throw new Error("Could not save the order.");
     }
@@ -186,6 +203,15 @@ export async function completeSale(
         "INSERT INTO payments (order_id, payment_method_dict_id, " +
           "amount, payment_status) VALUES (?, 'CASH', ?, 'COMPLETED');",
       ).run(orderId, subtotalText);
+      const payId = auditLastInsertId("payments");
+      auditLog({
+        request: reqInfo,
+        table: "payments",
+        recordId: payId ?? "",
+        action: "INSERT",
+        newValues: payId ? auditSnapshot("payments", payId) : null,
+        actor,
+      });
     } catch {
       throw new Error("Could not record the payment.");
     }

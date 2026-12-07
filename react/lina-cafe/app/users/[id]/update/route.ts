@@ -9,6 +9,12 @@ import {
   redirect302,
   uniquePage,
 } from "@/app/lib/crud";
+import {
+  auditActor,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "@/app/lib/audit";
 import { saveUploadedImage } from "@/app/lib/upload";
 
 // POST /users/<id>/update — webc_pos SERVE_UPDATE(users): invalid id -> 404,
@@ -49,7 +55,10 @@ export async function POST(request: NextRequest, { params }: Params): Promise<Re
     picUrl = up.url;
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
+    const oldValues = auditSnapshot("Users", id);
     // Empty phone / picture bind "" and COALESCE(NULLIF('')) keeps the
     // stored value — editing name/email never wipes them (webc comment
     // on update_user).
@@ -60,6 +69,15 @@ export async function POST(request: NextRequest, { params }: Params): Promise<Re
         "profile_pic = COALESCE(NULLIF(?, ''), profile_pic) " +
         "WHERE id = ?;",
     ).run(firstName, lastName, username, email, phone, picUrl, id);
+    auditLog({
+      request: reqInfo,
+      table: "users",
+      recordId: id,
+      action: "UPDATE",
+      oldValues,
+      newValues: auditSnapshot("Users", id),
+      actor,
+    });
   });
   if (msg !== null) {
     if (isUniqueMsg(msg)) return uniquePage("user", msg);

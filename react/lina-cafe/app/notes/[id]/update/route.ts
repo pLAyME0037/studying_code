@@ -9,6 +9,12 @@ import {
   redirect302,
   uniquePage,
 } from "@/app/lib/crud";
+import {
+  auditActor,
+  auditLog,
+  auditRequestFromNext,
+  auditSnapshot,
+} from "@/app/lib/audit";
 
 // POST /notes/<id>/update — webc_pos SERVE_UPDATE(notes): invalid id ->
 // 404, missing title/body key or empty title -> 400, one txn, 302 back.
@@ -25,10 +31,22 @@ export async function POST(request: NextRequest, { params }: Params): Promise<Re
     return errorPage(400, "400 Bad Request");
   }
 
+  const actor = await auditActor();
+  const reqInfo = auditRequestFromNext(request);
   const msg = dbRun(() => {
+    const oldValues = auditSnapshot("Notes", id);
     db.prepare(
       "UPDATE Notes SET title = ?, body = ? WHERE id = ?;",
     ).run(title, body, id);
+    auditLog({
+      request: reqInfo,
+      table: "notes",
+      recordId: id,
+      action: "UPDATE",
+      oldValues,
+      newValues: auditSnapshot("Notes", id),
+      actor,
+    });
   });
   if (msg !== null) {
     if (isUniqueMsg(msg)) return uniquePage("note", msg);

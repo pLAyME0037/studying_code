@@ -6,9 +6,16 @@
 // connection must never see an interleaved request mid-txn); login-gated
 // review writes redirect to /login?next=/product/<id>.
 import { redirect, notFound } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { randomUUID } from "node:crypto";
 import { db, queryOne } from "./db";
+import {
+  auditLog,
+  auditRequestFromHeaders,
+  auditSnapshot,
+  type AuditRequest,
+} from "./audit";
+import { SHOP_ACT, shopActivity } from "./shop-activity";
 import {
   SID_COOKIE,
   SID_COOKIE_OPTIONS,
@@ -33,6 +40,12 @@ import {
 function fd(formData: FormData, key: string): string {
   const v = formData.get(key);
   return typeof v === "string" ? v : "";
+}
+
+// Request context for audit rows written from Server Actions (no
+// NextRequest): the known route path + the incoming headers.
+async function auditInfo(path: string): Promise<AuditRequest> {
+  return auditRequestFromHeaders(path, await headers());
 }
 
 // A ?redirect= carried in the POST body (hidden input), same open-redirect
@@ -96,6 +109,11 @@ async function cartAddCommon(
   }
 
   await saveCart(cart.items);
+  await shopActivity(SHOP_ACT.CART_TOUCH, {
+    product_id: pid,
+    qty,
+    action: replaceWholeCart ? "BUYNOW" : "ADD",
+  });
   redirect(bodyRedirect(formData, fallback));
 }
 
@@ -124,6 +142,11 @@ export async function cartUpdate(formData: FormData): Promise<void> {
     }
   }
   await saveCart(cart.items);
+  await shopActivity(SHOP_ACT.CART_TOUCH, {
+    product_id: pid,
+    qty,
+    action: qty < 1 ? "REMOVE" : "UPDATE",
+  });
   redirect(bodyRedirect(formData, "/cart"));
 }
 
@@ -135,6 +158,11 @@ export async function cartRemove(formData: FormData): Promise<void> {
   const idx = cart.items.findIndex((it) => it.id === pid);
   if (idx >= 0) cart.items.splice(idx, 1);
   await saveCart(cart.items);
+  await shopActivity(SHOP_ACT.CART_TOUCH, {
+    product_id: pid,
+    qty: 0,
+    action: "REMOVE",
+  });
   redirect(bodyRedirect(formData, "/cart"));
 }
 
@@ -406,6 +434,11 @@ export async function checkout(formData: FormData): Promise<void> {
   });
   if (failKey) fail(failKey);
 
+  await shopActivity(SHOP_ACT.PURCHASE, {
+    order_id: orderId,
+    total: cart.subtotal.toFixed(2),
+  });
+
   // Empty the cart, then celebrate.
   await saveCart([]);
   redirect(`/order/${orderId}`);
@@ -484,6 +517,15 @@ export async function postReview(formData: FormData): Promise<void> {
       "(product_id, user_id, parent_id, root_id, depth, rating, body) " +
       "VALUES (?, ?, ?, ?, ?, ?, ?);",
   ).run(pid, viewer.id, parentId || null, rootId, depth, rating, body);
+  await shopActivity(
+    parentId ? SHOP_ACT.COMMENT : SHOP_ACT.REVIEW,
+    {
+      product_id: pid,
+      review_kind: parentId ? "COMMENT" : "REVIEW",
+      rating: rating ?? null,
+      parent_id: parentId || null,
+    },
+  );
   redirect(`/product/${pid}`);
 }
 
@@ -517,6 +559,11 @@ export async function toggleReviewLike(formData: FormData): Promise<void> {
       "INSERT OR IGNORE INTO review_likes (review_id, user_id) VALUES (?, ?);",
     ).run(rid, viewer.id);
   }
+  await shopActivity(SHOP_ACT.LIKE, {
+    review_id: rid,
+    product_id: pid,
+    liked: !liked,
+  });
   redirect(`/product/${pid}`);
 }
 
@@ -561,6 +608,14 @@ export async function loginAction(formData: FormData): Promise<void> {
   if (u.utype && u.utype !== "ADMIN") target = "/";
 
   const sid = mintSession(u.id, await browserGroup());
+  auditLog({
+    request: await auditInfo("/login"),
+    table: "sessions",
+    recordId: sid,
+    action: "INSERT",
+    newValues: JSON.stringify({ user_id: u.id }),
+    actor: { id: u.id, role: u.utype ?? "" },
+  });
   const jar = await cookies();
   jar.set(SID_COOKIE, sid, SID_COOKIE_OPTIONS);
   redirect(target);
@@ -638,6 +693,7 @@ export async function signupAction(formData: FormData): Promise<void> {
 
   // Insert the fresh CUSTOMER row (DDL default) or claim the guest one by
   // filling the credentials - guest rows keep their customer link.
+  const oldUser = claim && uid ? auditSnapshot("users", uid) : null;
   if (!err) {
     try {
       if (claim) {
@@ -661,7 +717,26 @@ export async function signupAction(formData: FormData): Promise<void> {
 
   if (err) redirect(`/signup?e=${err}`);
 
+  const signupInfo = await auditInfo("/signup");
+  auditLog({
+    request: signupInfo,
+    table: "users",
+    recordId: uid,
+    action: claim ? "UPDATE" : "INSERT",
+    oldValues: oldUser,
+    newValues: auditSnapshot("users", uid),
+    actor: { id: uid, role: "CUSTOMER" },
+  });
+
   const sid = mintSession(uid, await browserGroup());
+  auditLog({
+    request: signupInfo,
+    table: "sessions",
+    recordId: sid,
+    action: "INSERT",
+    newValues: JSON.stringify({ user_id: uid }),
+    actor: { id: uid, role: "CUSTOMER" },
+  });
   const jar = await cookies();
   jar.set(SID_COOKIE, sid, SID_COOKIE_OPTIONS);
   redirect("/");
@@ -690,6 +765,14 @@ export async function switchAccount(formData: FormData): Promise<void> {
       "DELETE FROM user_sessions " +
         "WHERE id = ? AND switch_group = ? AND id <> ?;",
     ).run(targ, active.group, active.sid);
+    auditLog({
+      request: await auditInfo("/switch"),
+      table: "sessions",
+      recordId: targ,
+      action: "DELETE",
+      severity: "WARN",
+      actor: { id: me.id, role: me.role },
+    });
     redirect("/accounts");
   }
 
@@ -706,6 +789,14 @@ export async function switchAccount(formData: FormData): Promise<void> {
   );
   if (!ok) redirect("/accounts");
 
+  auditLog({
+    request: await auditInfo("/switch"),
+    table: "sessions",
+    recordId: targ,
+    action: "UPDATE",
+    newValues: JSON.stringify({ active: true }),
+    actor: { id: me.id, role: me.role },
+  });
   const jar = await cookies();
   jar.set(SID_COOKIE, targ, SID_COOKIE_OPTIONS);
   redirect(next);

@@ -525,7 +525,53 @@ function MdCompositeCell({ field, row }: { field: MdField; row: MdRow }) {
   if (field.style === "activity") {
     return <ActivityCell values={values} />;
   }
+  if (field.style === "badge") {
+    return <BadgeCell value={values[0] ?? ""} />;
+  }
+  if (field.style === "diff") {
+    return <DiffCell before={values[0] ?? ""} after={values[1] ?? ""} />;
+  }
   return <StackCell parts={parts} values={values} />;
+}
+
+// Severity pill: CRITICAL red, WARN amber, INFO blue, anything else grey.
+function BadgeCell({ value }: { value: string }) {
+  let cls =
+    "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200";
+  if (value === "CRITICAL") {
+    cls = "bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-200";
+  } else if (value === "WARN") {
+    cls = "bg-amber-100 text-amber-700 dark:bg-amber-900/50 dark:text-amber-200";
+  } else if (value === "INFO") {
+    cls = "bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200";
+  }
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${cls}`}
+    >
+      {value === "" ? "-" : value}
+    </span>
+  );
+}
+
+// Before/after JSON diff: old on red, new on green.
+function DiffCell({ before, after }: { before: string; after: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 text-[11px] font-mono max-w-[30rem]">
+      <div
+        className="truncate px-1 py-0.5 bg-red-50 text-red-700 dark:bg-red-900/40 dark:text-red-200"
+        title={before}
+      >
+        - {before === "" ? "(none)" : before}
+      </div>
+      <div
+        className="truncate px-1 py-0.5 bg-green-50 text-green-700 dark:bg-green-900/40 dark:text-green-200"
+        title={after}
+      >
+        + {after === "" ? "(none)" : after}
+      </div>
+    </div>
+  );
 }
 
 const STACK_RANK = [
