@@ -320,7 +320,7 @@ int CALLBACK WinMain(HINSTANCE instance,
 
            Win32InitDSound(Window, SamplePerSec, SecondaryBufferSize);
            if (G_SecondaryBuffer) {
-               G_SecondaryBuffer->Play(0, 0, DSBPLAY_LOOPING);
+               // G_SecondaryBuffer->Play(0, 0, DSBPLAY_LOOPING);
            }
 
             while (G_Running) {
