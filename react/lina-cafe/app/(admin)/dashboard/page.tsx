@@ -251,12 +251,8 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
   const now = Date.now();
   const today = isoDay(now); // UTC day keys - matches SQL substr(created_at)
   // Header date is what the staff reads on the wall: local day.
-  ws.dateHuman = new Date(now).toLocaleDateString("en-GB", {
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  });
+  // Use a fixed-format toString() to avoid locale-dependent hydration mismatches.
+  ws.dateHuman = new Date(now).toDateString();
   ws.greeting = `Good day, ${au && au.name ? au.name : "staff"}`;
   if (au && au.role) ws.roleLabel = au.role;
 
