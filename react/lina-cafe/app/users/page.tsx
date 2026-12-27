@@ -97,44 +97,41 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
             key={u.id}
             className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
-            <div className="flex flex-col gap-1 items-start">
-              <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              <div className="flex flex-col gap-1 items-start">
                 {u.id}
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-center">
-              <td className="px-6 py-4 whitespace-nowrap text-left">
-                <div className="w-10 h-10 relative rounded-full ring-4 ring-white dark:ring-gray-800 shadow-sm bg-gray-100 dark:bg-gray-700 group">
-                  <img
-                    src={hasPic ? u.profile_pic! : PLACEHOLDER_PIC}
-                    alt={u.profile_pic ?? ""}
-                    className="w-full h-full rounded-full object-cover transition-opacity duration-300 opacity-50"
-                  />
-                </div>
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-center">
-              <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap text-left">
+              <div className="w-10 h-10 relative rounded-full ring-4 ring-white dark:ring-gray-800 shadow-sm bg-gray-100 dark:bg-gray-700 group">
+                <img
+                  src={hasPic ? u.profile_pic! : PLACEHOLDER_PIC}
+                  alt={u.profile_pic ?? ""}
+                  className="w-full h-full rounded-full object-cover transition-opacity duration-300 opacity-50"
+                />
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              <div className="flex flex-col gap-1 items-center">
                 {u.name}
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-center">
-              <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              <div className="flex flex-col gap-1 items-center">
                 {u.username}
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-end">
-              <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              <div className="flex flex-col gap-1 items-end">
                 {u.email}
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-end">
-              <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+              <div className="flex flex-col gap-1 items-end">
                 {u.phone}
-              </td>
-            </div>
-            <div className="flex flex-col gap-1 items-end">
-              <td className="px-6 py-4 whitespace-nowrap text-left">
+              </div>
+            </td>
+            <td className="px-6 py-4 whitespace-nowrap text-left">
                 <a
                   href={`/users/${u.id}/edit`}
                   className="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white"
@@ -154,8 +151,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
                   </button>
                 </form>
               </td>
-            </div>
-          </tr>
+            </tr>
         );
       })
     );
