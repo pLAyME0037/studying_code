@@ -6,6 +6,8 @@ import { MD_DICTIONARIES } from "@/app/lib/master-child";
 // port's route.ts exposes POST create only).
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Dictionaries" };
 }

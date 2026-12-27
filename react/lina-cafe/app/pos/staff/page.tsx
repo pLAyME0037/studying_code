@@ -5,6 +5,8 @@ import { MD_STAFF } from "@/app/lib/md/staff";
 // (cash) child tab.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Staff" };
 }

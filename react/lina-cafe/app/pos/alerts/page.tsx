@@ -5,6 +5,8 @@ import { MD_ALERTS } from "@/app/lib/md/alerts";
 // system_alerts, master-only.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Alerts" };
 }

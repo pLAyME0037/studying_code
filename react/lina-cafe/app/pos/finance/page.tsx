@@ -6,6 +6,8 @@ import { MD_FINANCE } from "@/app/lib/md/finance";
 // no children, no write routes registered.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Finance" };
 }

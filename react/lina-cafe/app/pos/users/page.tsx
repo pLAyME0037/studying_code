@@ -5,6 +5,8 @@ import { MD_USERS } from "@/app/lib/md/users";
 // Activity child tabs.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Users" };
 }

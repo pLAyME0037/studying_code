@@ -5,6 +5,8 @@ import { MD_STOCKS } from "@/app/lib/md/stocks";
 // child tab.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Stock" };
 }

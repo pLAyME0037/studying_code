@@ -14,7 +14,10 @@ const HASH_SALT_MAX = 64;
 export type AuthUser = {
   id: string;
   name: string;
+  last_name: string;
+  username: string;
   email: string;
+  phone: string;
   profile_pic: string;
   user_type: string; // ADMIN / CUSTOMER / ...
   status: string; // ACTIVE / INACTIVE / SUSPENDED
@@ -31,7 +34,7 @@ export type AuthUser = {
 // webc reads this row positionally; node:sqlite labels unaliased expressions
 // with the whole expression text, so every computed column needs an alias.
 const USER_SQL =
-  "SELECT u.id, u.name, u.email, u.profile_pic, " +
+  "SELECT u.id, u.first_name, u.last_name, u.username, u.email, u.phone, u.profile_pic, " +
   "u.user_type_dict_id, " +
   "CASE u.status WHEN 1 THEN 'ACTIVE' WHEN 0 THEN 'INACTIVE' ELSE 'SUSPENDED' END AS status, " +
   "COALESCE(r.role_name, '') AS role_name, COALESCE(r.role_code, '') AS role_code, " +
@@ -82,8 +85,11 @@ export const getSessionUser = cache(async (): Promise<AuthUser | null> => {
 
   return {
     id: String(u.id ?? ""),
-    name: u.name ? String(u.name) : "",
+    name: u.first_name ? String(u.first_name) : "",
+    last_name: u.last_name ? String(u.last_name) : "",
+    username: u.username ? String(u.username) : "",
     email: u.email ? String(u.email) : "",
+    phone: u.phone ? String(u.phone) : "",
     profile_pic: u.profile_pic ? String(u.profile_pic) : "",
     user_type: u.user_type_dict_id ? String(u.user_type_dict_id) : "",
     status: u.status ? String(u.status) : "",

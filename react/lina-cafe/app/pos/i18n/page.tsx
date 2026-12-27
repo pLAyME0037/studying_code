@@ -5,6 +5,8 @@ import { MD_I18N } from "@/app/lib/md/i18n";
 // (translations) child tab.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Languages" };
 }

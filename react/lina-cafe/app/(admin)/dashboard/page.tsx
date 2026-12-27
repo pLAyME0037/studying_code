@@ -556,6 +556,7 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
   return ws;
 }
 
+export const instant = false;
 export async function generateMetadata() {
   return { title: "Dashboard" };
 }

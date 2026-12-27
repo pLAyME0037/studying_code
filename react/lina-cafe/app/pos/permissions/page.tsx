@@ -5,6 +5,8 @@ import { MD_PERMISSIONS } from "@/app/lib/md/permissions";
 // master-only.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Permissions" };
 }

@@ -320,6 +320,18 @@ function MdFieldControl({
       />
     );
   }
+  if (kind === MdCol.TEXTAREA) {
+    return (
+      <textarea
+        name={field.name}
+        form={formId}
+        rows={1}
+        required={mdHas(field.flags, MdCol.REQUIRED)}
+        defaultValue={value}
+        className={className}
+      />
+    );
+  }
   if (kind === MdCol.NUM) {
     return (
       <input
@@ -495,11 +507,35 @@ function MdCell({
     return <MdCompositeCell field={field} row={row} />;
   }
   const shown = mdCellText(field, row, fkOptions);
-  return <>{shown}</>;
+  return <div dangerouslySetInnerHTML={{ __html: shown }} />;
 }
 
 // md_fk_display: the label from the option list, else a fallback lookup
 // (fn), else the raw id. Non-FK columns show their stored value.
+function mdJsonTopEntries(s: string): number {
+  if (s.length === 0) return 0;
+  let depth = 0, in_str = 0, esc = 0, commas = 0, content = 0;
+  for (let i = 0; i < s.length; ++i) {
+    const ch = s[i];
+    if (esc) { esc = 0; continue; }
+    if (ch === "\\") { esc = 1; continue; }
+    if (in_str) {
+      if (ch === '"') in_str = 0;
+      content |= (depth === 1 ? 1 : 0);
+      continue;
+    }
+    if (ch === '"') { in_str = 1; content |= (depth === 1 ? 1 : 0); continue; }
+    if (ch === "{") { if (depth === 1) content++; depth++; continue; }
+    if (ch === "[") { if (depth === 1) content++; depth++; continue; }
+    if (ch === "}") { if (depth > 0) depth--; continue; }
+    if (ch === "]") { if (depth > 0) depth--; continue; }
+    if (ch === ",") { if (depth === 1) commas++; content = 1; continue; }
+    if (ch === ":" || ch === " " || ch === "\t" || ch === "\n" || ch === "\r") continue;
+    content |= 1;
+  }
+  return (content || commas) ? commas + 1 : 0;
+}
+
 function mdCellText(
   field: MdField,
   row: MdRow,
@@ -513,7 +549,13 @@ function mdCellText(
     return fkFallbackLabel(field, value);
   }
   if (mdKind(field.flags) === MdCol.DATE) return mdDateHuman(value);
-  return value;
+  const txt = value.trimStart();
+  const t_json = txt.length > 0 && (txt[0] === "{" || txt[0] === "[");
+  if (t_json) {
+    const t_keys = mdJsonTopEntries(value);
+    return `<div class="flex items-baseline gap-1 min-w-0 max-w-[32rem]"><span class="shrink-0 px-1 cat:bg-gray-400 cat:text-gray-600 text-[10px] font-mono">${txt[0] === "[" ? "[…]" : "{…}"}</span><span class="truncate font-mono text-[11px]">${value}</span></div>`;
+  }
+  return `<div class="line-clamp-2 whitespace-pre-wrap break-words max-w-[32rem] text-[11px] font-mono">${value}</div>`;
 }
 
 function MdCompositeCell({ field, row }: { field: MdField; row: MdRow }) {
@@ -1254,7 +1296,10 @@ function ChildTabHeader({
         <h4 className="font-medium text-sm text-gray-800 dark:text-white">
           {tr(child.title, child.title)}
         </h4>
-        <span className="text-xs px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300">
+        <span
+          className="text-xs px-2 py-0.5 bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-300 md-child-rel"
+          data-md-field={child.fkColumn}
+        >
           {child.fkColumn}: {masterId}
         </span>
       </div>
@@ -1871,7 +1916,7 @@ async function MasterFullPage({
         )}
 
         <form id="md-query-form" method="GET" action={config.path} />
-        <script dangerouslySetInnerHTML={{ __html: MD_QUERY_DEBOUNCE }} />
+        <template dangerouslySetInnerHTML={{ __html: MD_QUERY_DEBOUNCE }} />
 
         {showDeleted && (
           <div className="mb-3 px-2 py-1 flex justify-between items-center text-sm bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-300">

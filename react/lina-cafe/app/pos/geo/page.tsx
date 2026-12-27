@@ -6,6 +6,8 @@ import { MD_GEO } from "@/app/lib/master-child";
 // ?deleted=1), no children, no writes.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Geo Locations" };
 }

@@ -6,6 +6,8 @@ import { MD_PROVINCES } from "@/app/lib/master-child";
 // (districts / communes / villages) — the only page in webc with children.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Provinces" };
 }

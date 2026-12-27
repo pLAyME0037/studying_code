@@ -5,6 +5,8 @@ import { MD_COMMUNES } from "@/app/lib/master-child";
 // display/master_child.h.tt. No children (webc parity with districts).
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Communes" };
 }

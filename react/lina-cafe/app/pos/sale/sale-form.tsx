@@ -146,7 +146,7 @@ export function SaleForm({
   }
 
   return (
-    <div className="bg-mantle border border-surface0">
+    <div className="bg-mantle border border-surface0" suppressHydrationWarning>
       <div className="bg-gray-500 dark:text-gray-200 text-gray-900 px-4 py-2 flex items-center justify-between">
         <div className="text-sm font-semibold">New sale</div>
         <div className="text-sm font-semibold text-subtext0 uppercase tracking-wide mb-1">
@@ -306,3 +306,7 @@ export function SaleForm({
     </div>
   );
 }
+
+// Suppress hydration warnings for template-injected data-ctp attributes
+// that can't be consistent between server and client renderers.
+SaleForm.suppressHydrationWarning = true;

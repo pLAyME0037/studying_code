@@ -5,6 +5,8 @@ import { MD_CATEGORIES } from "@/app/lib/md/categories";
 // Products child tab.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Categories" };
 }

@@ -56,8 +56,11 @@ export async function ShopHeader() {
             <span className="text-base px-1 whitespace-nowrap">
               {user.name || user.id}
             </span>
+            <Link href="/account" className="text-blue px-1 whitespace-nowrap">
+              {tr("shop.account_link", "គណនី")}
+            </Link>
             <Link href="/accounts" className="text-blue px-1 whitespace-nowrap">
-              {tr("shop.accounts_link", "គណនី")}
+              {tr("shop.accounts_link", "គណនីថ្មី")}
             </Link>
             <Link
               href="/logout"

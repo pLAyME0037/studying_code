@@ -18,7 +18,7 @@ export function AdminChrome({
   children: ReactNode;
 }) {
   return (
-    <div className="h-full bg-base text-text transition-colors duration-300 flex flex-col">
+    <div className="h-full bg-base text-text transition-colors duration-300 flex flex-col" suppressHydrationWarning>
       <div className="flex flex-col h-screen">
         <Suspense
           fallback={

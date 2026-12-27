@@ -6,6 +6,8 @@ import { MD_VILLAGES } from "@/app/lib/master-child";
 // answer 404 there, and the port has no route.ts either).
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Villages" };
 }

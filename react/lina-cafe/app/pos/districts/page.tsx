@@ -6,6 +6,8 @@ import { MD_DISTRICTS } from "@/app/lib/master-child";
 // panel row per master row, and the thead omits the Actions th (kept).
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Districts" };
 }

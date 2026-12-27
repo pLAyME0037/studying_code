@@ -5,6 +5,8 @@ import { MD_ROLES } from "@/app/lib/md/roles";
 // and Members child tabs.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Roles" };
 }

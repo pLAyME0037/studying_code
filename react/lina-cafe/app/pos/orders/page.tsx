@@ -5,6 +5,8 @@ import { MD_ORDERS } from "@/app/lib/md/orders";
 // Payments and Delivery child tabs.
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
+export const instant = false;
+
 export async function generateMetadata() {
   return { title: "Orders" };
 }

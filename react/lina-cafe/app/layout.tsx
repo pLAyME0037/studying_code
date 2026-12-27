@@ -7,6 +7,9 @@ export const metadata: Metadata = {
   description: "POS · webc_pos port to Next.js",
 };
 
+// Export viewport separately for Next.js 16 compatibility
+export const viewport = "width=device-width, initial-scale=1";
+
 // Runs before first paint (no flash, no extra request): theme controller —
 // verbatim js/themeSwitcher.js logic — plus the four head-level behaviors
 // webc_pos spreads across scripts/templates:
