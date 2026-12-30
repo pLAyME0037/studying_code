@@ -40,5 +40,5 @@ export async function GET(request: NextRequest): Promise<Response> {
     }
   }
 
-  return NextResponse.redirect(new URL(to, request.url), 303);
+  return new NextResponse(null, { status: 303, headers: { Location: to } });
 }

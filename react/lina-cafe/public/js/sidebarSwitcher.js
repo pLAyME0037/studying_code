@@ -147,8 +147,9 @@ window.SidebarManager = {
     }
 };
 
-// No auto-run here (deviation from webc_pos, required by React): init()
-// mutates the active link (adds `active` class + aria-current="page"),
-// and a DOMContentLoaded run can beat React's hydration of the streamed
-// sidebar → hydration attribute mismatch. app/ui/page-init.tsx calls
-// init() in a useEffect, which is guaranteed to run after hydration.
+// No DOMContentLoaded auto-run (deviation from webc_pos, required by
+// React): init() mutates active-link attributes and a DOMContentLoaded run
+// can beat hydration of the streamed sidebar. app/ui/page-init.tsx calls
+// init() in useEffect, post-hydration; if this defer script arrives after
+// that effect, init now using its __linaHydrated flag.
+if (window.__linaHydrated) window.SidebarManager.init();

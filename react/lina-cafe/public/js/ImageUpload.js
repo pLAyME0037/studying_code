@@ -21,8 +21,8 @@
 // One lazily-built modal per input; DOM is created here so the templates
 // (display/user*.tt) carry only the wrapper markup and nothing else.
 
-const IU_CROP_SIZE = 512;  // crop output: square edge, px
-const IU_CROP_QUALITY = 0.82;  // crop output: canvas.toBlob quality
+const IU_CROP_SIZE    = 512;  // crop output: square edge, px
+const IU_CROP_QUALITY = 0.82; // crop output: canvas.toBlob quality
 
 // Server upload cap: MAX_UPLOAD_IMAGE_SIZE in src/http/utils.h (2 MB), minus
 // a margin for the multipart envelope + the other form fields. The attempt
@@ -93,23 +93,25 @@ function iuCompress(file) {
 
 function iuBuildModal(state) {
     const m = document.createElement('div');
-    m.className = 'fixed inset-0 z-50 hidden';
+    m.className = 'fixed inset-0 hidden';
+    m.setAttribute('data-iu-modal', '1');
+    m.style.zIndex = '10000';
     m.innerHTML =
       '<div class="absolute inset-0 bg-black/60" data-iu-backdrop></div>'
     + '<div class="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">'
-    + '  <div class="pointer-events-auto bg-white dark:bg-gray-800 rounded-lg p-4 shadow-xl w-full max-w-sm">'
-    + '    <h3 class="text-sm font-semibold text-gray-800 dark:text-white mb-2">Crop photo</h3>'
-    + '    <div data-iu-viewport class="relative overflow-hidden w-full aspect-square rounded '
-    +      'bg-gray-100 dark:bg-gray-700 cursor-move touch-none select-none">'
+    + '  <div class="pointer-events-auto cat:bg-gray-100 border cat:border-gray-300 p-2 shadow-xl w-full max-w-sm">'
+    + '    <h3 class="text-sm font-semibold cat:text-gray-700">Crop photo</h3>'
+    + '    <div data-iu-viewport class="relative overflow-hidden w-full aspect-square '
+    +      'cat:bg-gray-200 cursor-move touch-none select-none">'
     + '      <img data-iu-img alt="" class="absolute left-0 top-0 origin-top-left max-w-none pointer-events-none" draggable="false">'
     + '    </div>'
-    + '    <label class="flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300 mt-2">Zoom'
+    + '    <label class="flex items-center gap-2 text-xs cat:text-gray-600">Zoom'
     + '      <input data-iu-zoom type="range" min="100" max="400" value="100" class="flex-1">'
     + '    </label>'
-    + '    <div class="flex justify-end gap-2 mt-3">'
-    + '      <button type="button" data-iu-cancel class="px-3 py-1.5 rounded text-sm '
-    +       'bg-gray-500 hover:bg-gray-600 text-white">Cancel</button>'
-    + '      <button type="button" data-iu-apply class="px-3 py-1.5 rounded text-sm '
+    + '    <div class="flex justify-end gap-2">'
+    + '      <button type="button" data-iu-cancel class="p-1 text-sm '
+    +       'cat:bg-gray-700 hover:brightness-90 cat:text-gray-50">Cancel</button>'
+    + '      <button type="button" data-iu-apply class="p-1 text-sm '
     +       'bg-indigo-600 hover:bg-indigo-700 text-white">Apply</button>'
     + '    </div>'
     + '  </div>'
@@ -134,7 +136,7 @@ function iuBuildModal(state) {
         // has no active pointer, and setPointerCapture would throw before
         // state.drag was ever set.
         state.drag = { x: e.clientX, y: e.clientY, tx: state.tx, ty: state.ty };
-        try { state.viewport.setPointerCapture(e.pointerId); } catch { /* synthetic */ }
+        try { state.viewport.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ }
     });
     state.viewport.addEventListener('pointermove', (e) => {
         if (!state.drag) return;
@@ -147,9 +149,11 @@ function iuBuildModal(state) {
     state.viewport.addEventListener('pointercancel', () => { state.drag = null; });
     state.viewport.addEventListener('wheel', (e) => {
         e.preventDefault();
+        let delta = -10;
+        if (e.deltaY < 0) delta = 10;
         const next = Math.min(400, Math.max(100,
-            Math.round(state.zoom.value + (e.deltaY < 0 ? 10 : -10))));
-        state.zoom.value = next;
+            Math.round(Number(state.zoom.value) + delta)));
+        state.zoom.value = String(next);
         iuSetZoom(state, next / 100);
     }, { passive: false });
 
@@ -248,10 +252,15 @@ function iuShowPreview(state, url) {
     state.preview.src = url;
     state.preview.classList.remove('hidden');
     state.placeholder.classList.add('hidden');
+    if (state.wrapper) {
+        state.wrapper.dispatchEvent(new CustomEvent('md:img', {
+            bubbles: true, detail: { url: url }
+        }));
+    }
 }
 
 function iuReset(state) {
-    if (state.url && state.url !== url && state.url.startsWith('blob:')) {
+    if (state.url && state.url.startsWith('blob:')) {
         URL.revokeObjectURL(state.url);
     }
     state.url = null;
@@ -261,6 +270,11 @@ function iuReset(state) {
     state.placeholder.classList.remove('hidden');
     state.cropBtn.classList.add('hidden');
     state.nameEl.textContent = 'no file selected';
+    if (state.wrapper) {
+        state.wrapper.dispatchEvent(new CustomEvent('md:img', {
+            bubbles: true, detail: { url: '' }
+        }));
+    }
 }
 
 function iuOnSelect(state) {
@@ -328,9 +342,9 @@ function iuInit() {
     document.querySelectorAll('[data-img-upload]').forEach(iuWire);
 }
 
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', iuInit);
-} else {
-    iuInit();
-}
+// No DOMContentLoaded auto-run (deviation from webc_pos, required by
+// React): iuWire marks wrappers with data-iu-ready before hydration.
+// app/ui/page-init.tsx calls iuInit() in useEffect, post-hydration; if this
+// defer script arrives after that effect, wire now using its flag.
 document.addEventListener('md:swapped', iuInit);
+if (window.__linaHydrated) iuInit();

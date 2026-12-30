@@ -60,15 +60,19 @@ export const MD_STOCKS: MdConfig = {
   ],
   children: [
     {
-      // stocks.c MD_ChildTab on stock_ledger / md_pos_ledger_columns.
-      // GET-only in this slice (the /pos/ledger writes are outside it).
+      // stocks.c MD_ChildTab on stock_ledger / ledger.c ldg_fields.
+      // Append-only history: no edit/delete (webc no_delete=1, soft_delete=0).
+      // The add row posts the movement delta to POST /pos/ledger/create,
+      // which computes balance_after from live stock through the stock_move
+      // funnel (never trusts the form's balance).
       table: "stock_ledger",
       title: "Ledger",
       fkColumn: "stock_id",
       fkLabel: "Stock",
       fkCondition: null,
       crudPath: "/pos/ledger",
-      softDelete: true,
+      softDelete: false,
+      noDelete: true,
       codeField: null,
       columns: [
         { name: "reference_type", label: "Type", flags: MdCol.TEXT | MdCol.DISPLAY | MdCol.REQUIRED },
@@ -79,6 +83,28 @@ export const MD_STOCKS: MdConfig = {
       fkOptionsSql: "SELECT id, id FROM inventory_stocks WHERE id = ?;",
       fkTable: "inventory_stocks",
       fkLabelCol: "id",
+      // Display-only shape for the child add form's scoped stock selector;
+      // the dedicated /pos/ledger/create handler owns the actual write.
+      write: {
+        singular: "pos_ledger",
+        fallback: "/pos_ledger",
+        required: [
+          "reference_type",
+          "reference_id",
+          "quantity_change",
+          "balance_after",
+        ],
+        optional: ["created_by", "stock_id"],
+        cols: [
+          "reference_type",
+          "reference_id",
+          "quantity_change",
+          "balance_after",
+          "stock_id",
+        ],
+        numKeys: ["quantity_change", "balance_after"],
+        softDelete: false,
+      },
     },
   ],
   // stk_fields[] = { org_unit_id, variant_id, quantity } + stk_opt_fields[] =

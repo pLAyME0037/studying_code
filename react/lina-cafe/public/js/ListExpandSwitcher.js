@@ -134,7 +134,7 @@ function mdSnapshot(form) {
 }
 
 function mdFlash(el) {
-    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    try { el.scrollIntoView({ block: 'center', behavior: 'auto' }); }
     catch { el.scrollIntoView(); }
     el.style.transition = 'background-color 900ms ease';
     el.style.backgroundColor = 'rgba(52, 211, 153, 0.45)';
@@ -203,9 +203,17 @@ async function mdSwap(newRoot) {
             activeTabs[r.dataset.masterId] = active.dataset.tab;
         }
     });
+    const savedScroll = window.ScrollRestorer
+        ? window.ScrollRestorer.captureMain() : null;
+    if (window.SidebarManager && window.SidebarManager.saveScroll) {
+        window.SidebarManager.saveScroll();
+    }
 
     const root = document.getElementById('mc-root');
     if (!root) return false;
+    // Let controllers capture ephemeral UI state (open create drafts, etc.)
+    // before the old subtree is replaced.
+    document.dispatchEvent(new CustomEvent('md:before-swap'));
     root.replaceWith(document.importNode(newRoot, true));
 
     openIds.forEach(id => {
@@ -218,6 +226,10 @@ async function mdSwap(newRoot) {
             ' .tab-btn[data-tab="' + mdSel(activeTabs[id]) + '"]');
         if (tab) tab.click();
     });
+    // Restore the cached pane position instantly before any row reveal.
+    if (savedScroll !== null && window.ScrollRestorer) {
+        window.ScrollRestorer.restoreMainPos(savedScroll);
+    }
     await mdReveal();
     // GeoCascade re-arms on the fresh containers mdSwap just installed.
     document.dispatchEvent(new CustomEvent('md:swapped'));
@@ -243,7 +255,13 @@ function mdBanner(form, status, reason) {
     close.addEventListener('click', () => div.remove());
     div.appendChild(msg);
     div.appendChild(close);
-    if (form.parentElement) form.parentElement.insertBefore(div, form);
+    if (form.matches && form.matches('[data-md-create-form]')) {
+        const hdr = form.firstElementChild;
+        if (hdr && hdr.nextSibling) form.insertBefore(div, hdr.nextSibling);
+        else form.appendChild(div);
+    } else if (form.parentElement) {
+        form.parentElement.insertBefore(div, form);
+    }
 }
 
 async function mdHandleSubmit(e, form) {
@@ -292,6 +310,9 @@ async function mdHandleSubmit(e, form) {
                 try {
                     if (res.url && window.history.replaceState) {
                         history.replaceState(null, '', res.url);
+                        if (window.ScrollRestorer && window.ScrollRestorer.rememberCurrent) {
+                            window.ScrollRestorer.rememberCurrent(res.url);
+                        }
                     }
                 } catch {}
                 if (window.pgReset) window.pgReset();
@@ -308,6 +329,11 @@ async function mdHandleSubmit(e, form) {
         // flash. A plain-text body (the 409 duplicate reason) replaces the
         // generic banner text; styled HTML error pages keep the default.
         try { sessionStorage.removeItem(MD_FLASH_KEY); } catch {}
+        try {
+            form.dispatchEvent(new CustomEvent('md:submit-failed', {
+                bubbles: true, detail: { status: res.status }
+            }));
+        } catch {}
         let reason = '';
         try {
             const ctype = res.headers.get('content-type') || '';
@@ -339,46 +365,66 @@ window.masterDetailController = {
                           <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24" />
                           <line x1="2" y1="2" x2="22" y2="22" />
                         </svg>`;
-        // Expand / collapse master detail panel
+        // All rows that make up one master's open child panel. They share
+        // data-master-id and show/hide together.
+        function mdPanelRows(masterId) {
+            return Array.from(document.querySelectorAll(
+                '.detail-panel-row[data-master-id="' + mdSel(masterId) + '"]'));
+        }
+        // Expand / collapse master detail panel. Accordion: opening one
+        // row closes every other open panel.
+        function mdClosePanel(btn, masterId) {
+            btn.setAttribute('aria-expanded', 'false');
+            btn.innerHTML = EYE_OPEN;
+            const rows = mdPanelRows(masterId);
+            if (!rows.length) return;
+            rows.forEach(function (row) {
+                row.style.display = 'none';
+                row.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
+                    tb.setAttribute('data-cached-html', tb.innerHTML);
+                    tb.innerHTML = '';
+                });
+            });
+        }
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.expand-btn');
             if (!btn) return;
             const id = btn.dataset.masterId;
-            const panel = document.querySelector('.detail-panel-row[data-master-id="' + id + '"]');
+            const rows = mdPanelRows(id);
             const open = btn.getAttribute('aria-expanded') === 'true';
-            btn.setAttribute('aria-expanded', String(!open));
             if (open) {
-                btn.innerHTML = EYE_OPEN;
-                if (panel) {
-                    panel.style.display = 'none';
-                    const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
-                    tbodies.forEach(function (tb) {
-                        tb.setAttribute('data-cached-html', tb.innerHTML);
-                        tb.innerHTML = '';
-                    });
-                }
-            } else {
-                btn.innerHTML = EYE_CLOSE;
-                if (panel) {
-                    panel.style.display = 'table-row';
-                    const tbodies = panel.querySelectorAll('.tab-content tbody[id]');
-                    tbodies.forEach(function (tb) {
+                mdClosePanel(btn, id);
+                return;
+            }
+            document.querySelectorAll('.expand-btn[aria-expanded="true"]').forEach(function (other) {
+                if (other === btn) return;
+                mdClosePanel(other, other.dataset.masterId);
+            });
+            btn.setAttribute('aria-expanded', 'true');
+            btn.innerHTML = EYE_CLOSE;
+            if (rows.length) {
+                // '' (not 'table-row'): under 640px the phone card CSS
+                // owns this row's display, desktop falls back to the UA
+                // table-row default.
+                rows.forEach(function (row) { row.style.display = ''; });
+                rows.forEach(function (row) {
+                    row.querySelectorAll('.tab-content tbody[id]').forEach(function (tb) {
                         const cached = tb.getAttribute('data-cached-html');
                         if (cached) {
                             tb.innerHTML = cached;
                             tb.removeAttribute('data-cached-html');
                         }
                     });
-                    // Slice 6: opening the panel loads the active tab if it
-                    // is still an SSR shell (collapse caching above wins
-                    // when content is already parked).
-                    const active = panel.querySelector('.tab-content:not(.hidden)');
-                    if (active) mdTabLoad(id, active.dataset.tab);
-                }
+                });
+                // Slice 6: opening the panel loads the active tab if it is
+                // still an SSR shell (collapse caching above wins when
+                // content is already parked).
+                const active = rows[0].querySelector('.tab-content:not(.hidden)');
+                if (active) mdTabLoad(id, active.dataset.tab);
             }
         });
 
-        // Tab switching within a panel
+        // Tab switching within a panel.
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.tab-btn');
             if (!btn) return;
@@ -390,19 +436,27 @@ window.masterDetailController = {
                 b.classList.toggle('text-indigo-600', active);
                 b.classList.toggle('border-b-2', active);
                 b.classList.toggle('border-indigo-600', active);
+                const rel = b.querySelector('.md-child-rel');
+                if (rel) rel.classList.toggle('hidden', !active);
             });
             panel.querySelectorAll(':scope > .tab-content').forEach(c =>
                 c.classList.toggle('hidden', c.dataset.tab !== tab));
+            panel.querySelectorAll('.add-child-btn').forEach(b =>
+                b.classList.toggle('hidden', b.dataset.tab !== tab));
             // Slice 6: the newly active tab loads on first activation.
-            const active = panel.querySelector('.tab-content:not(.hidden)');
+            const active = panel.querySelector(':scope > .tab-content:not(.hidden)');
             if (active) mdTabLoad(active.dataset.masterId, active.dataset.tab);
         });
 
-        // + Add: reveal inline add-row (no navigation)
+        // + Add: reveal inline add-row (no navigation). The button lives in
+        // the tab header; resolve the active tab explicitly.
         document.addEventListener('click', (e) => {
             const btn = e.target.closest && e.target.closest('.add-child-btn');
             if (!btn) return;
-            const content = btn.closest('.tab-content');
+            const panel = btn.closest('.detail-panel');
+            let content = panel && panel.querySelector(
+                ':scope > .tab-content[data-tab="' + mdSel(btn.dataset.tab) + '"]');
+            if (!content) content = btn.closest('.tab-content');
             const addRow = content && content.querySelector('.md-add-row');
             if (addRow) {
                 addRow.classList.toggle('hidden');
@@ -509,6 +563,11 @@ window.masterDetailController = {
                 // unexpected error after the POST: never re-post, just report
                 console.error('md submit failed', err);
                 try { sessionStorage.removeItem(MD_FLASH_KEY); } catch {}
+                try {
+                    form.dispatchEvent(new CustomEvent('md:submit-failed', {
+                        bubbles: true
+                    }));
+                } catch {}
                 mdBanner(form, 0);
             });
         });
@@ -518,6 +577,8 @@ window.masterDetailController = {
     }
 };
 
-(() => {
-    document.addEventListener('DOMContentLoaded', () => window.masterDetailController.init());
-})();
+// No DOMContentLoaded auto-run (deviation from webc_pos, required by
+// React): init() rewrites expand-btn innerHTML before hydration.
+// app/ui/page-init.tsx calls masterDetailController.init() post-hydration;
+// if this defer script arrives after that effect, init now using its flag.
+if (window.__linaHydrated) window.masterDetailController.init();

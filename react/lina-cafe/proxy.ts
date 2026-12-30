@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { db } from "@/app/lib/db";
 import { SID_COOKIE } from "@/app/lib/auth";
 import { errorPage, idValid } from "@/app/lib/crud";
+import { devMode } from "@/app/lib/dev";
 
 // Expose the request path/query to Server Components as request headers
 // (the language form's `back` return path needs "the URI exactly as
@@ -49,12 +50,14 @@ const PERM_RULES: ReadonlyArray<readonly [string, string]> = [
   ["/pos/shifts", "SD.SELL"],
   ["/pos/customers", "SD.SELL"],
   ["/pos/finance", "SD.FINANCE"],
+  ["/pos/receive", "SD.STOCK.ADJUST"],
   ["/pos/users", "SD.USER.MGMT"],
   ["/pos/staff", "SD.USER.MGMT"],
   ["/pos/org", "SD.USER.MGMT"],
   ["/pos/roles", "SD.USER.MGMT"],
   ["/pos/permissions", "SD.USER.MGMT"],
   ["/pos/stocks", "SD.STOCK.ADJUST"],
+  ["/pos/ledger", "SD.STOCK.ADJUST"],
   ["/pos/provinces", "SD.SETTINGS"],
   ["/pos/districts", "SD.SETTINGS"],
   ["/pos/communes", "SD.SETTINGS"],
@@ -304,16 +307,104 @@ function fragmentChild404(request: NextRequest): Response | null {
   return null;
 }
 
+// Cookie cart live-line check for the pre-shell /checkout redirect
+// (mirrors app/lib/cart.ts parseCart + product lookup).
+function cartHasLiveLine(raw: string | undefined): boolean {
+  if (!raw) return false;
+  let decoded = raw;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    // keep raw
+  }
+  const ids: string[] = [];
+  let pairs = 0;
+  for (const pair of decoded.split(",")) {
+    if (pairs >= 40) break;
+    if (pair.length === 0) continue;
+    pairs += 1;
+    const colon = pair.indexOf(":");
+    if (colon < 0) continue;
+    const id = pair.slice(0, colon);
+    if (id.length === 0 || id.length > 39) continue;
+    let ok = true;
+    for (const ch of id) {
+      const good =
+        (ch >= "a" && ch <= "z") ||
+        (ch >= "A" && ch <= "Z") ||
+        (ch >= "0" && ch <= "9") ||
+        ch === "-" ||
+        ch === "_";
+      if (!good) {
+        ok = false;
+        break;
+      }
+    }
+    if (!ok) continue;
+    const q = pair.slice(colon + 1);
+    if (q.length === 0 || q.length > 6) continue;
+    let qty = 0;
+    let qok = true;
+    for (const ch of q) {
+      if (ch < "0" || ch > "9") {
+        qok = false;
+        break;
+      }
+      qty = qty * 10 + (ch.charCodeAt(0) - 48);
+    }
+    if (!qok || qty < 1) continue;
+    ids.push(id);
+  }
+  if (ids.length === 0) return false;
+  const ph = ids.map(() => "?").join(",");
+  const row = db
+    .prepare(
+      `SELECT 1 AS one FROM products WHERE deleted_at IS NULL AND id IN (${ph}) LIMIT 1;`,
+    )
+    .get(...ids);
+  return Boolean(row);
+}
+
 export function proxy(request: NextRequest): NextResponse | Response {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-pathname", request.nextUrl.pathname);
   requestHeaders.set("x-search", request.nextUrl.search);
+
+  // Dev-only routes (webc_pos route.c WEBC_DEV gate): /pos/receive does
+  // not exist in production, before the auth gate.
+  const path = request.nextUrl.pathname;
+  if (
+    (path === "/pos/receive" || path.startsWith("/pos/receive/")) &&
+    !devMode()
+  ) {
+    return errorPage(404, "404 Not Found");
+  }
 
   // Real 404 status before the shell (see header comment).
   const missing = detailPage404(request);
   if (missing) return missing;
   const badChild = fragmentChild404(request);
   if (badChild) return badChild;
+
+  // Pre-shell storefront redirects: page-level redirects inside the shop
+  // Suspense boundary stream a 200 meta-refresh, while webc_pos answers a
+  // real 303 before the shell. Mirror both gates here.
+  const method = request.method;
+  if (method === "GET" || method === "HEAD") {
+    if (path === "/account") {
+      const sid = request.cookies.get(SID_COOKIE)?.value;
+      if (!sid || sessionUserType(sid) === undefined) {
+        return NextResponse.redirect(
+          new URL("/login?next=/account", request.url),
+          303,
+        );
+      }
+    } else if (path === "/checkout") {
+      if (!cartHasLiveLine(request.cookies.get("webc_cart")?.value)) {
+        return NextResponse.redirect(new URL("/cart", request.url), 303);
+      }
+    }
+  }
 
   const res = NextResponse.next({ request: { headers: requestHeaders } });
 

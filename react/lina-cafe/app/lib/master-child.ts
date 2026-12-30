@@ -28,6 +28,7 @@ import { MD_PERMISSIONS } from "./md/permissions";
 import { MD_PRODUCT_IMAGES } from "./md/product-images";
 import { MD_PRODUCTS } from "./md/products";
 import { MD_ROLE_MEMBERS, MD_ROLE_PERMISSIONS, MD_ROLES } from "./md/roles";
+import { MD_REPORTS } from "./md/reports";
 import { MD_SHIFTS } from "./md/shifts";
 import { MD_STAFF } from "./md/staff";
 import { MD_STOCKS } from "./md/stocks";
@@ -36,6 +37,7 @@ import { MD_VARIANTS } from "./md/variants";
 
 export {
   MD_ALERTS,
+  MD_REPORTS,
   MD_CATEGORIES,
   MD_CONFIG,
   MD_CUSTOMER_INTERACTIONS,
@@ -69,7 +71,7 @@ import {
   redirect302,
   uniquePage,
 } from "./crud";
-import { MdCol, mdHas } from "./md-flags";
+import { MdCol, mdHas, mdKind } from "./md-flags";
 import {
   auditActor,
   auditLastInsertId,
@@ -156,6 +158,9 @@ export type MdChild = {
   columns: MdField[]; // child display columns (thead + cells)
   softDelete: boolean; // MD_ChildTab.soft_delete — 0 for all three geo
   // children, so the tab never filters on deleted_at (md_child_where).
+  // Append-only children (stock_ledger) expose no edit/delete controls
+  // (webc MD_ChildTab.no_delete).
+  noDelete?: boolean;
   // Form-only id-code column (dist_id/comm_id): webc's child add/edit rows
   // render the display columns only, so its writes 400 — the port adds it.
   codeField: MdField | null;
@@ -494,6 +499,7 @@ export const MD_CONFIGS: Record<string, MdConfig> = {
   translations: MD_TRANSLATIONS,
   system_configs: MD_CONFIG,
   system_alerts: MD_ALERTS,
+  reports: MD_REPORTS,
 };
 
 // ---- small helpers ------------------------------------------------------
@@ -788,6 +794,39 @@ function loadOptions(sql: string, ...params: string[]): MdOption[] {
 export function masterFkOptions(field: MdField): MdOption[] {
   if (!field.fk) return [];
   return loadOptions(field.fk.optionsSql);
+}
+
+// md_col_load_options: suggestions for one leaf field — explicit choices,
+// the parent id/label list for fk-backed fields, or the column's own
+// DISTINCT values for a plain INPUT_SELECT (products.name ...), capped at
+// 200 like webc. Non-select fields have no option list.
+export function mdFieldOptions(
+  field: MdField,
+  table: string,
+  softDelete: boolean,
+): MdOption[] {
+  if (field.choices !== undefined) {
+    return field.choices.map((c) =>
+      typeof c === "string"
+        ? { id: c, label: c }
+        : { id: c.value, label: c.label },
+    );
+  }
+  if (field.fk) return masterFkOptions(field);
+  if (mdKind(field.flags) !== MdCol.INPUT_SELECT) return [];
+  const expr = field.sql !== undefined ? field.sql : field.name;
+  const soft = softDelete ? " AND deleted_at IS NULL" : "";
+  const rows = queryAll<Record<string, unknown>>(
+    `SELECT DISTINCT ${expr} AS label FROM ${table} ` +
+      `WHERE ${expr} IS NOT NULL AND ${expr} != ''${soft} ` +
+      `ORDER BY ${expr} ASC LIMIT 200;`,
+  );
+  const out: MdOption[] = [];
+  for (const r of rows) {
+    const v = r.label === null || r.label === undefined ? "" : String(r.label);
+    if (v !== "") out.push({ id: v, label: v });
+  }
+  return out;
 }
 
 // The scoped child add/edit-row select: parents valid for THIS master row.

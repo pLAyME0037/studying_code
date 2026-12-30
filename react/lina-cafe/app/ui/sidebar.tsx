@@ -3,6 +3,7 @@ import { Fragment } from "react";
 import { getSessionUser, hasPerm, type AuthUser } from "@/app/lib/auth";
 import { getI18n } from "@/app/lib/i18n";
 import { currentPath } from "@/app/lib/request";
+import { devMode } from "@/app/lib/dev";
 
 // display/component/sidebar.h.tt — grouped POS nav: one row per entry; a
 // non-null group renders the color-step group header above the row when
@@ -12,9 +13,10 @@ type NavItem = {
   path: string;
   label: string;
   icon: string;
+  devOnly?: boolean;
 };
 
-const NAV_ITEMS: NavItem[] = [
+export const NAV_ITEMS: NavItem[] = [
   {
     group: "Dashboard",
     path: "/dashboard",
@@ -52,10 +54,23 @@ const NAV_ITEMS: NavItem[] = [
     icon: "M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z",
   },
   {
-    group: null,
+    group: "Finance",
     path: "/pos/finance",
     label: "Finance",
     icon: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6",
+  },
+  {
+    group: null,
+    path: "/pos/finance/periods",
+    label: "Periods",
+    icon: "M13 7h8m0 0v8m0-8l-8 8-4-4-6 6",
+  },
+  {
+    group: null,
+    path: "/pos/receive",
+    label: "Receive",
+    icon: "M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4",
+    devOnly: true,
   },
   {
     group: "Party",
@@ -85,6 +100,12 @@ const NAV_ITEMS: NavItem[] = [
     group: "Inventory",
     path: "/pos/stocks",
     label: "Stocks",
+    icon: "M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4",
+  },
+  {
+    group: null,
+    path: "/pos/stocks/provenance",
+    label: "Stock Audit Trail",
     icon: "M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4",
   },
   {
@@ -199,7 +220,7 @@ const NAV_ITEMS: NavItem[] = [
 
 // One required permission per nav row (NULL = visible to all), mirroring
 // NAV_ITEMS 1:1 (webc_pos nav_perms + _Static_assert).
-const NAV_PERMS: (string | null)[] = [
+export const NAV_PERMS: (string | null)[] = [
   null, // Dashboard / Overview
   "SD.PRODUCT.MGMT", // Products
   "SD.PRODUCT.MGMT", // Categories
@@ -207,11 +228,14 @@ const NAV_PERMS: (string | null)[] = [
   "SD.SELL", // Orders
   "SD.SELL", // Shifts
   "SD.FINANCE", // Finance
+  "SD.FINANCE", // Periods
+  "SD.STOCK.ADJUST", // Receive
   "SD.SELL", // Customers
   "SD.USER.MGMT", // Users
   "SD.USER.MGMT", // Staff
   "SD.USER.MGMT", // Org Units
   "SD.STOCK.ADJUST", // Stocks
+  "SD.STOCK.ADJUST", // Stock Audit Trail
   "SD.USER.MGMT", // Roles
   "SD.USER.MGMT", // Permissions
   "SD.SETTINGS", // Provinces
@@ -275,11 +299,13 @@ export async function Sidebar() {
   const full = await currentPath();
   const pathname = full.split("?", 1)[0];
 
+  const isDev = devMode();
   const visible = NAV_ITEMS.map(
-    (_, i) =>
-      user === null ||
-      NAV_PERMS[i] === null ||
-      hasPerm(user, NAV_PERMS[i] as string),
+    (item, i) =>
+      (!item.devOnly || isDev) &&
+      (user === null ||
+        NAV_PERMS[i] === null ||
+        hasPerm(user, NAV_PERMS[i] as string)),
   );
   const groupOn = NAV_ITEMS.map((item, i) => {
     if (item.group === null) return false;
@@ -332,8 +358,9 @@ export async function Sidebar() {
                   <div className="relative group/item mb-1">
                     <Link
                       href={item.path}
+                      aria-current={isActive ? "page" : undefined}
                       className={`nav-link flex items-center transition-all duration-200 ease-in-out p-2 ${
-                        isActive ? "nav-active" : "text-subtext0"
+                        isActive ? "nav-active active" : "text-subtext0"
                       }`}
                     >
                       <svg suppressHydrationWarning

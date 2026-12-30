@@ -200,7 +200,7 @@ export function SaleForm({
               ))}
             </div>
             <div className="flex flex-wrap items-end gap-3 mt-3">
-              <label className="flex-1 text-xs text-subtext0">
+              <label className="flex-1 min-w-40 text-xs text-subtext0">
                 Product
                 <select
                   id="sale-product"

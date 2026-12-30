@@ -120,9 +120,9 @@ export default async function NotesPage({
         <form
           method="POST"
           action="/notes/create"
-          className="mb-4 flex gap-2 items-end bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700"
+          className="mb-4 flex flex-wrap gap-2 items-end bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700"
         >
-          <div>
+          <div className="w-full sm:w-auto">
             <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">
               Title
             </label>
@@ -151,6 +151,7 @@ export default async function NotesPage({
           </button>
         </form>
 
+        <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse overflow-hidden rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
           <thead className="bg-indigo-600 text-white">
             <tr>
@@ -172,6 +173,7 @@ export default async function NotesPage({
             {rows}
           </tbody>
         </table>
+        </div>
         <Pagination
           info={info}
           base="/notes"

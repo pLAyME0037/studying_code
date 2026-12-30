@@ -18,7 +18,7 @@ export async function LangForm({ back }: { back: string }) {
         name="code"
         defaultValue={active}
         aria-label="Language"
-        className="border border-surface0 bg-mantle text-text px-1 py-1.5 text-xs"
+        className="border cat:border-gray-300 cat:bg-gray-100 cat:text-gray-700 px-1 py-1.5 text-xs"
       >
         {langs.map((l) => (
           <option key={l.id} value={l.code}>
@@ -29,7 +29,7 @@ export async function LangForm({ back }: { back: string }) {
       <noscript>
         <button
           type="submit"
-          className="border border-surface0 bg-mantle text-text px-1 py-1.5 text-xs"
+          className="border cat:border-gray-300 cat:bg-gray-100 cat:text-gray-700 px-1 py-1.5 text-xs"
         >
           &#8629;
         </button>

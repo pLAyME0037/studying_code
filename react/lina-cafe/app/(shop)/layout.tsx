@@ -9,23 +9,23 @@ import { ShopFooter } from "@/app/ui/shop-footer";
 // so pages may read cookies/headers at the top level.
 export default function ShopLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen flex flex-col bg-base">
+    <div className="min-h-screen flex flex-col cat:bg-gray-50">
       <Suspense
         fallback={
-          <header className="bg-mantle border-b border-surface0">
-            <div className="max-w-7xl mx-auto px-3 py-2" />
+          <header className="sticky top-0 z-40 cat:bg-gray-100/95 backdrop-blur-[8px] border-b cat:border-gray-300">
+            <div className="max-w-7xl w-full px-3 sm:px-5 py-2" />
           </header>
         }
       >
         <ShopHeader />
       </Suspense>
-      <main className="max-w-7xl mx-auto w-full px-3 py-3 flex flex-col gap-3">
+      <main className="max-w-7xl w-full px-3 sm:px-5 py-4 sm:py-6 flex flex-col gap-4 sm:gap-5 flex-1 self-center">
         <Suspense fallback={null}>{children}</Suspense>
       </main>
       <Suspense
         fallback={
-          <footer className="bg-mantle border-t border-surface0 mt-auto">
-            <div className="max-w-7xl mx-auto px-3 py-2 text-sm" />
+          <footer className="border-t cat:border-gray-300 cat:bg-gray-100">
+            <div className="max-w-7xl w-full px-3 sm:px-5 py-5" />
           </footer>
         }
       >

@@ -1,227 +1,137 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser, mintSession, browserGroup, verifyPassword, hashPassword } from "@/app/lib/auth";
-import { cookies } from "next/headers";
+import { getSessionUser } from "@/app/lib/auth";
 import { db, queryOne } from "@/app/lib/db";
-import { randomUUID } from "node:crypto";
+import { auditLog, auditRequestFromNext } from "@/app/lib/audit";
+import { saveUploadedImage } from "@/app/lib/upload";
+import { accountErrorResponse } from "@/app/lib/account-render";
 
+// POST /account/update — webc_pos serve_auth_account_update
+// (src/auth/auth.c). URL-encoded or multipart; self-service profile edit.
+type Cur = {
+  first_name: string;
+  last_name: string;
+  username: string;
+  email: string;
+  phone: string;
+  gender: number | string | null;
+  profile_pic: string;
+  village_id: string;
+};
 
-export async function POST(request: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-  }
+function redirect303(location: string): NextResponse {
+  return new NextResponse(null, { status: 303, headers: { Location: location } });
+}
+
+function errorPage(status: number, text: string): NextResponse {
+  return new NextResponse(text, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8" },
+  });
+}
+
+function parseGender(value: string): number {
+  if (value === "MALE" || value === "1") return 1;
+  if (value === "FEMALE" || value === "0") return 0;
+  if (value === "NON" || value === "-1") return -1;
+  return 1;
+}
+
+export async function POST(request: NextRequest): Promise<Response> {
+  const me = await getSessionUser();
+  if (!me) return redirect303("/login?next=/account");
 
   const form = await request.formData();
-  const action = form.get("action")?.toString() ?? "";
+  const text = (key: string): string => {
+    const v = form.get(key);
+    return typeof v === "string" ? v : "";
+  };
+  const first_name = text("first_name");
+  const last_name = text("last_name");
+  const username = text("username");
+  const email_in = text("email");
+  const phone_in = text("phone");
+  const gender_in = text("gender");
+  const vill = text("village_id");
 
-  // ---- profile update -------------------------------------------------------
-  if (action === "profile") {
-    const first_name = form.get("first_name")?.toString();
-    const last_name = form.get("last_name")?.toString();
-    const username = form.get("username")?.toString();
-    const email = form.get("email")?.toString();
-    const phone = form.get("phone")?.toString();
-    const gender = form.get("gender")?.toString();
-    const village_id = form.get("village_id")?.toString();
+  const cur = queryOne<Cur>(
+    "SELECT first_name, last_name, username, COALESCE(email,'') AS email, " +
+      "phone, gender, COALESCE(profile_pic,'') AS profile_pic, " +
+      "COALESCE(village_id,'') AS village_id " +
+      "FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1;",
+    me.id,
+  );
+  if (!cur) return redirect303("/login?next=/account");
 
-    // Preserve empty optional fields (keep current values)
-    const curEmail = user.email ?? "";
-    const curPhone = user.phone ?? "";
+  const email = email_in.length > 0 ? email_in : (cur.email ?? "");
+  const phone = phone_in.length > 0 ? phone_in : (cur.phone ?? "");
+  const vill_id = vill.length > 0 ? vill : (cur.village_id ?? "");
+  const curGender =
+    cur.gender === null || cur.gender === undefined ? 1 : Number(cur.gender);
+  const gender = gender_in.length > 0 ? parseGender(gender_in) : curGender;
 
-    const newEmail = email !== undefined && email !== null ? email : curEmail;
-    const newPhone = phone !== undefined && phone !== null ? phone : curPhone;
-
-    // Uniqueness: exclude current row
-    const existingUser = await queryOne<
-      { id: string }
-    >(
-      "SELECT id FROM users WHERE username = ? AND deleted_at IS NULL AND id <> ?",
-      [username, user.id],
-    );
-    if (existingUser) {
-      return NextResponse.json(
-        { error: "username taken" },
-        { status: 200 },
+  let err = "";
+  if (first_name.length === 0 || last_name.length === 0 || username.length === 0) {
+    err = "err_fill";
+  }
+  if (!err) {
+    const taken = (column: "username" | "email" | "phone", value: string) =>
+      value.length > 0 &&
+      !!queryOne<{ id: string }>(
+        `SELECT id FROM users WHERE ${column} = ? AND id <> ? LIMIT 1;`,
+        value,
+        me.id,
       );
+    if (taken("username", username) || taken("email", email) || taken("phone", phone)) {
+      err = "err_taken";
     }
-
-    // Geo village update - validate village exists
-    if (village_id !== undefined && village_id !== "") {
-      const village = await queryOne<
-        { id: string }
-      >("SELECT id FROM villages WHERE id = ? AND deleted_at IS NULL", [village_id]);
-      if (!village) {
-        return NextResponse.json(
-          { error: "invalid village" },
-          { status: 200 },
-        );
-      }
-    }
-
-    // Build profile_pic: accept uploaded file or keep current
-    let profile_pic = user.profile_pic ?? "";
-    const profilePicFile = form.get("profile_pic") as File | null;
-    if (profilePicFile && profilePicFile.size > 0) {
-      // Validate file type/size
-      const validTypes = ["image/jpeg", "image/png", "image/webp"];
-      if (!validTypes.includes(profilePicFile.type)) {
-        return NextResponse.json(
-          { error: "invalid image type" },
-          { status: 400 },
-        );
-      }
-      if (profilePicFile.size > 1024 * 1024) {
-        return NextResponse.json(
-          { error: "image too large" },
-          { status: 413 },
-        );
-      }
-      // Save uploaded image - in production use proper upload handler
-      // For now, keep current profile_pic
-      profile_pic = user.profile_pic ?? "";
-    } else if (profilePicFile && profilePicFile.size === 0) {
-      // Empty profile_pic -> keep current (no change)
-      profile_pic = user.profile_pic ?? "";
-    }
-
-    // Update user
-    const updateSql =
-      "UPDATE users SET first_name = ?, last_name = ?, username = ?, email = ?, phone = ?, profile_pic = ?, role = ? WHERE id = ?";
-    await db.prepare(updateSql).run(
-      first_name !== undefined ? first_name : user.name,
-      last_name !== undefined ? last_name : user.last_name,
-      username !== undefined ? username : user.username,
-      newEmail,
-      newPhone,
-      profile_pic,
-      gender !== undefined ? gender : "",
-      user.id,
+  }
+  if (!err && vill.length > 0) {
+    const v = queryOne<{ id: string }>(
+      "SELECT id FROM villages WHERE id = ? AND deleted_at IS NULL LIMIT 1;",
+      vill,
     );
-
-    // Update session uid to match
-    await mintSession(user.id, await browserGroup());
-
-    const loc = new URL("/account", request.url);
-    return NextResponse.redirect(loc, 303);
+    if (!v) err = "err_village";
   }
 
-  // ---- password change ------------------------------------------------------
-  if (action === "password") {
-    const current_password = form.get("current_password")?.toString() ?? "";
-    const new_password = form.get("new_password")?.toString() ?? "";
-    const confirm_password = form.get("confirm_password")?.toString() ?? "";
-
-    if (current_password.length === 0 || new_password.length === 0) {
-      return NextResponse.json(
-        { error: "fill all fields" },
-        { status: 200 },
-      );
+  let pic = cur.profile_pic ?? "";
+  if (!err) {
+    const pf = form.get("profile_pic");
+    if (pf && typeof pf !== "string") {
+      if (pf.size > 0) {
+        const res = await saveUploadedImage(await pf.arrayBuffer());
+        if (res.code === "too_large") return errorPage(413, "payload too large");
+        if (res.code === "not_image") return errorPage(400, "not an image");
+        if (res.code === "io") return errorPage(500, "upload failed");
+        pic = res.url;
+      }
+    } else if (typeof pf === "string" && pf.length > 0) {
+      return errorPage(400, "invalid profile_pic");
     }
-
-    if (new_password !== confirm_password) {
-      return NextResponse.json(
-        { error: "password mismatch" },
-        { status: 200 },
-      );
-    }
-
-    // Verify current password from DB
-    const ph = await queryOne<
-      { password_hash: string | null }
-    >("SELECT password_hash FROM users WHERE id = ?", [user.id]);
-
-    if (!ph?.password_hash) {
-      return NextResponse.json(
-        { error: "no password hash" },
-        { status: 200 },
-      );
-    }
-
-    const pwValid = verifyPassword(current_password, ph.password_hash);
-    if (!pwValid) {
-      return NextResponse.json(
-        { error: "wrong current password" },
-        { status: 200 },
-      );
-    }
-
-    // Check password length (minimum 6)
-    if (new_password.length < 6) {
-      return NextResponse.json(
-        { error: "password too short" },
-        { status: 200 },
-      );
-    }
-
-    // Create new hash
-    const newSalt = randomUUID();
-    const newHash = hashPassword(new_password, newSalt);
-
-    await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(
-      newHash,
-      user.id,
-    );
-
-    // Re-mint session so old password is invalidated
-    const sid = mintSession(user.id, "");
-
-    // Set the cookie explicitly
-    const resp = NextResponse.redirect("/account", 303);
-    resp.cookies.set("webc_sid", sid, {
-      httpOnly: true,
-      sameSite: "lax" as const,
-      path: "/",
-      maxAge: 7 * 24 * 60 * 60,
-    });
-    return resp;
   }
 
-  // ---- account deletion -----------------------------------------------------
-  if (action === "delete") {
-    const password = form.get("password")?.toString() ?? "";
-
-    if (password.length === 0) {
-      return NextResponse.json(
-        { error: "enter password" },
-        { status: 200 },
-      );
+  if (!err) {
+    try {
+      db.prepare(
+        "UPDATE users SET first_name = ?, last_name = ?, username = ?, " +
+          "email = NULLIF(?, ''), phone = ?, gender = ?, " +
+          "village_id = NULLIF(?, ''), profile_pic = NULLIF(?, ''), " +
+          "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?;",
+      ).run(first_name, last_name, username, email, phone, gender, vill_id, pic, me.id);
+      auditLog({
+        request: auditRequestFromNext(request),
+        table: "users",
+        recordId: me.id,
+        action: "UPDATE",
+        newValues: JSON.stringify({ self_service: true, username }),
+        severity: "INFO",
+        actor: { id: me.id, role: me.role || "CUSTOMER" },
+      });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      err = /UNIQUE|constraint/i.test(msg) ? "err_taken" : "err_sys";
     }
-
-    // Verify current password from DB
-    const ph = await queryOne<
-      { password_hash: string | null }
-    >("SELECT password_hash FROM users WHERE id = ?", [user.id]);
-
-    if (!ph?.password_hash) {
-      return NextResponse.json(
-        { error: "no password hash" },
-        { status: 200 },
-      );
-    }
-
-    const pwValid = verifyPassword(password, ph.password_hash);
-    if (!pwValid) {
-      return NextResponse.json(
-        { error: "wrong password" },
-        { status: 200 },
-      );
-    }
-
-    // Soft delete the user
-    await db.prepare(
-      "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?",
-    ).run(user.id);
-
-    // Clear the session cookie
-    const resp = NextResponse.redirect("/", 303);
-    resp.cookies.set("webc_sid", "", {
-      httpOnly: true,
-      sameSite: "lax" as const,
-      path: "/",
-      maxAge: 0,
-    });
-    return resp;
   }
 
-  return NextResponse.json({ error: "unknown action" }, { status: 400 });
+  if (err) return accountErrorResponse(request, "prof_err", err);
+  return redirect303("/account");
 }

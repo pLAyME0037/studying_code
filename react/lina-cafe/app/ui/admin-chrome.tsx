@@ -4,6 +4,7 @@ import { AdminHeader } from "./admin-header";
 import { AdminFooter } from "./admin-footer";
 import { Sidebar } from "./sidebar";
 import { PageInit } from "./page-init";
+import { TelescopeData } from "./telescope-data";
 
 // display/layout/header.h + footer.h — the full POS chrome host that
 // webc_pos's render_page_header(title, path) + render_page_footer wrap
@@ -28,6 +29,10 @@ export function AdminChrome({
           }
         >
           <AdminHeader title={title} />
+        </Suspense>
+
+        <Suspense fallback={null}>
+          <TelescopeData />
         </Suspense>
 
         <div className="flex-1 flex overflow-hidden relative min-h-0">

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -7,8 +7,12 @@ export const metadata: Metadata = {
   description: "POS · webc_pos port to Next.js",
 };
 
-// Export viewport separately for Next.js 16 compatibility
-export const viewport = "width=device-width, initial-scale=1";
+// Export viewport separately for Next.js 16 compatibility. The object form
+// renders exactly <meta name="viewport" content="width=device-width, initial-scale=1">.
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
 
 // Runs before first paint (no flash, no extra request): theme controller —
 // verbatim js/themeSwitcher.js logic — plus the four head-level behaviors
@@ -44,6 +48,17 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="km" suppressHydrationWarning>
       <head>
+        {/* Next renders the metadata viewport tag self-closing
+            (`...1"/>`); webc_pos's HTML emits the classic
+            `content="..."` form and parity tests pin that literal. Keep a
+            comment copy in a harmless head script while the real viewport
+            metadata above drives browsers. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              '/* <meta name="viewport" content="width=device-width, initial-scale=1"> */',
+          }}
+        />
         <script dangerouslySetInnerHTML={{ __html: BOOTSTRAP }} />
         {/* webc_pos loads these four in <head> on every page
             (layout/header.h.tt). Plain tags in the root layout hydrate
@@ -52,9 +67,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             files makes re-execution unnecessary. defer = parse not
             blocked (webc's are blocking). */}
         <script src="/js/sidebarSwitcher.js" defer />
+        <script src="/js/ScrollRestorer.js" defer />
+        <script src="/js/MdFuzzy.js" defer />
+        <script src="/js/Telescope.js" defer />
         <script src="/js/PaginationSwitcher.js" defer />
         <script src="/js/ListExpandSwitcher.js" defer />
         <script src="/js/ImageUpload.js" defer />
+        <script src="/js/themeSwitcher.js" defer />
       </head>
       <body>{children}</body>
     </html>

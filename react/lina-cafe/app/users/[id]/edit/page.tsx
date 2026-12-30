@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import { notFound } from "next/navigation";
 import { AdminChrome } from "@/app/ui/admin-chrome";
 import { queryOne } from "@/app/lib/db";

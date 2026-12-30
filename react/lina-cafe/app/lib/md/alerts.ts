@@ -49,12 +49,12 @@ export const MD_ALERTS: MdConfig = {
       sub: [
         {
           name: "is_seen",
-          label: "Seen", flags: MdCol.TEXT | MdCol.REQUIRED,
+          label: "Seen", flags: MdCol.TEXT | MdCol.REQUIRED | MdCol.CHECKBOX,
           choices: FLAG_CHOICES,
         },
         {
           name: "is_sent",
-          label: "Sent", flags: MdCol.TEXT | MdCol.REQUIRED,
+          label: "Sent", flags: MdCol.TEXT | MdCol.REQUIRED | MdCol.CHECKBOX,
           choices: FLAG_CHOICES,
         },
       ],

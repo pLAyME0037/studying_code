@@ -1,81 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSessionUser, mintSession, verifyPassword, hashPassword } from "@/app/lib/auth";
 import { randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
+import { getSessionUser, hashPassword, verifyPassword } from "@/app/lib/auth";
 import { db, queryOne } from "@/app/lib/db";
+import { auditLog, auditRequestFromNext } from "@/app/lib/audit";
+import { accountErrorResponse } from "@/app/lib/account-render";
 
+// POST /account/password — webc_pos serve_auth_account_password
+// (src/auth/auth.c): verify current, enforce 6+ chars + optional confirm,
+// rehash with a fresh salt, audit WARN. Does not re-mint the session.
+function redirect303(location: string): NextResponse {
+  return new NextResponse(null, { status: 303, headers: { Location: location } });
+}
 
-export async function POST(request: NextRequest) {
-  const user = await getSessionUser();
-  if (!user) {
-    return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
-  }
+export async function POST(request: NextRequest): Promise<Response> {
+  const me = await getSessionUser();
+  if (!me) return redirect303("/login?next=/account");
 
   const form = await request.formData();
-  const current_password = form.get("current_password")?.toString() ?? "";
-  const new_password = form.get("new_password")?.toString() ?? "";
-  const confirm_password = form.get("confirm_password")?.toString() ?? "";
+  const text = (key: string): string => {
+    const v = form.get(key);
+    return typeof v === "string" ? v : "";
+  };
+  let cur_pw = text("current_password");
+  if (cur_pw.length === 0) cur_pw = text("old_password");
+  const new_pw = text("new_password");
+  const confirm_pw = text("confirm_password");
 
-  if (current_password.length === 0 || new_password.length === 0) {
-    return NextResponse.json(
-      { error: "fill all fields" },
-      { status: 200 },
+  const exists = queryOne<{ id: string }>(
+    "SELECT id FROM users WHERE id = ? AND deleted_at IS NULL LIMIT 1;",
+    me.id,
+  );
+  if (!exists) return redirect303("/login?next=/account");
+
+  let err = "";
+  if (cur_pw.length === 0 || new_pw.length === 0) {
+    err = "err_password_fill";
+  } else if (new_pw.length < 6) {
+    err = "err_password_short";
+  } else if (confirm_pw.length > 0 && confirm_pw !== new_pw) {
+    err = "err_password_match";
+  } else {
+    const row = queryOne<{ password_hash: string }>(
+      "SELECT COALESCE(password_hash,'') AS password_hash FROM users " +
+        "WHERE id = ? AND deleted_at IS NULL LIMIT 1;",
+      me.id,
     );
+    if (!row?.password_hash || !verifyPassword(cur_pw, row.password_hash)) {
+      err = "err_password";
+    }
   }
 
-  if (new_password !== confirm_password) {
-    return NextResponse.json(
-      { error: "password mismatch" },
-      { status: 200 },
-    );
+  if (!err) {
+    try {
+      const hash = hashPassword(new_pw, randomUUID());
+      db.prepare(
+        "UPDATE users SET password_hash = ?, " +
+          "updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?;",
+      ).run(hash, me.id);
+      auditLog({
+        request: auditRequestFromNext(request),
+        table: "users",
+        recordId: me.id,
+        action: "UPDATE",
+        newValues: JSON.stringify({ password_changed: true }),
+        severity: "WARN",
+        actor: { id: me.id, role: me.role || "CUSTOMER" },
+      });
+    } catch {
+      err = "err_sys";
+    }
   }
 
-  // Verify current password from DB
-  const ph = await queryOne<
-    { password_hash: string | null }
-  >("SELECT password_hash FROM users WHERE id = ?", [user.id]);
-
-  if (!ph?.password_hash) {
-    return NextResponse.json(
-      { error: "no password hash" },
-      { status: 200 },
-    );
-  }
-
-  const pwValid = verifyPassword(current_password, ph.password_hash);
-  if (!pwValid) {
-    return NextResponse.json(
-      { error: "wrong current password" },
-      { status: 200 },
-    );
-  }
-
-  // Check password length (minimum 6)
-  if (new_password.length < 6) {
-    return NextResponse.json(
-      { error: "password too short" },
-      { status: 200 },
-    );
-  }
-
-  // Create new hash
-  const newSalt = randomUUID();
-  const newHash = hashPassword(new_password, newSalt);
-
-  await db.prepare(
-    "UPDATE users SET password_hash = ? WHERE id = ?",
-  ).run(newHash, user.id);
-
-  // Re-mint session so old password is invalidated
-  const sid = mintSession(user.id, "");
-
-  // Set the cookie explicitly
-  const resp = NextResponse.redirect("/account", 303);
-  resp.cookies.set("webc_sid", sid, {
-    httpOnly: true,
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: 7 * 24 * 60 * 60,
-  });
-  return resp;
+  if (err) return accountErrorResponse(request, "pw_err", err);
+  return redirect303("/account");
 }

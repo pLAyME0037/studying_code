@@ -23,7 +23,10 @@ async function logout(request: NextRequest): Promise<Response> {
     ).run(active.sid, active.group);
   }
 
-  const res = NextResponse.redirect(new URL("/", request.url), 303);
+  const res = new NextResponse(null, {
+    status: 303,
+    headers: { Location: "/" },
+  });
   res.cookies.set(SID_COOKIE, "", {
     path: "/",
     httpOnly: true,

@@ -20,6 +20,7 @@ export type CartLine = {
   price: number;
   cost: number;
   stock: number;
+  image: string;
   valid: boolean;
 };
 
@@ -104,6 +105,7 @@ type ProductRow = {
   base_price: unknown;
   cost_price: unknown;
   stock: unknown;
+  image: string | null;
 };
 
 export async function loadCart(): Promise<LoadedCart> {
@@ -116,7 +118,10 @@ export async function loadCart(): Promise<LoadedCart> {
     const rows = queryAll<ProductRow>(
       "SELECT p.id, p.name, p.sku, p.base_price, p.cost_price, " +
         "COALESCE((SELECT SUM(s.quantity) FROM inventory_stocks s " +
-        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) AS stock " +
+        "          WHERE s.product_id = p.id AND s.deleted_at IS NULL), 0) AS stock, " +
+        "(SELECT i.image FROM product_images i " +
+        "  WHERE i.product_id = p.id AND i.deleted_at IS NULL " +
+        "  ORDER BY i.sort_order, i.created_at LIMIT 1) AS image " +
         "FROM products p " +
         `WHERE p.deleted_at IS NULL AND p.id IN (${ph});`,
       ...pairs.map((p) => p.id),
@@ -137,6 +142,7 @@ export async function loadCart(): Promise<LoadedCart> {
       price: 0,
       cost: 0,
       stock: 0,
+      image: "",
       valid: false,
     };
     if (r) {
@@ -145,6 +151,7 @@ export async function loadCart(): Promise<LoadedCart> {
       line.price = Number(r.base_price ?? 0);
       line.cost = Number(r.cost_price ?? 0);
       line.stock = Number(r.stock ?? 0);
+      line.image = r.image ? String(r.image) : "";
       line.valid = true;
       subtotal += line.price * line.qty;
       live += 1;

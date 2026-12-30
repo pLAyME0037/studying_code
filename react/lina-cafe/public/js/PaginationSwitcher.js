@@ -97,7 +97,7 @@
         }
     }
 
-    function applyEntry(container, entry) {
+    function applyEntry(container, entry, targetUrl) {
         var live = document.getElementById(container);
         var nav = navFor(container);
         if (!live || !nav) {
@@ -108,6 +108,8 @@
         if (isMaster) {
             state = captureState();
         }
+        var savedScroll = window.ScrollRestorer
+            ? window.ScrollRestorer.captureMain() : null;
 
         live.innerHTML = entry.tbodyHtml;
         var tpl = document.createElement('template');
@@ -121,6 +123,13 @@
             restoreState(state);
         }
         document.dispatchEvent(new CustomEvent('md:swapped'));
+        if (window.ScrollRestorer) {
+            if (targetUrl) {
+                window.ScrollRestorer.restoreFor(targetUrl, true);
+            } else if (savedScroll !== null) {
+                window.ScrollRestorer.restoreMainPos(savedScroll);
+            }
+        }
         return true;
     }
 
@@ -157,10 +166,12 @@
         e.preventDefault();
         var targetUrl = new URL(a.href, location.origin).toString();
         snapshotCurrent(container);
+        if (window.ScrollRestorer) window.ScrollRestorer.saveCurrent();
 
         var cached = cacheGet(targetUrl);
         if (cached) {
-            if (applyEntry(container, cached)) {
+            if (applyEntry(container, cached, targetUrl)) {
+                if (window.ScrollRestorer) window.ScrollRestorer.rememberCurrent(targetUrl);
                 try {
                     history.pushState(null, '', targetUrl);
                 } catch {}
@@ -202,7 +213,8 @@
                     navHtml: newNav.outerHTML
                 };
                 cacheSet(targetUrl, entry);
-                if (applyEntry(container, entry)) {
+                if (applyEntry(container, entry, targetUrl)) {
+                    if (window.ScrollRestorer) window.ScrollRestorer.rememberCurrent(targetUrl);
                     try {
                         history.pushState(null, '', targetUrl);
                     } catch {}
@@ -221,7 +233,7 @@
         var currentUrl = new URL(location.href, location.origin).toString();
         var cached = cacheGet(currentUrl);
         if (cached) {
-            if (!applyEntry(cached.container, cached)) {
+            if (!applyEntry(cached.container, cached, currentUrl)) {
                 location.reload();
             }
             return;

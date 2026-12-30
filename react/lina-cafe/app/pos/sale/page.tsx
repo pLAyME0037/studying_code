@@ -7,6 +7,7 @@ import { SaleForm, type SaleUnit } from "./sale-form";
 // sellable list is one row per product variant, plus one for products with
 // no variants; the page filters/totals client-side, the POST re-prices.
 export const metadata = { title: "New sale" };
+export const instant = false;
 
 const UNIT_SQL =
   "SELECT p.id AS product_id, v.id AS variant_id, p.name AS name, " +

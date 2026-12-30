@@ -99,10 +99,17 @@ export function redirectTarget(sp: URLSearchParams, fallback: string): string {
   return fallback;
 }
 
+// Relative Location response (webc emits path-only redirects; Next's
+// NextResponse.redirect(new URL(...)) would expand same-origin to an
+// absolute URL that parity checks reject).
+export function relativeRedirect(target: string, status = 302): NextResponse {
+  return new NextResponse(null, { status, headers: { Location: target } });
+}
+
 // SERVE_*'s final 302 (webc uses the exact code — not a 303).
 export function redirect302(request: NextRequest, fallback: string): Response {
   const target = redirectTarget(request.nextUrl.searchParams, fallback);
-  return NextResponse.redirect(new URL(target, request.url), 302);
+  return relativeRedirect(target, 302);
 }
 
 // webc route_id_parse() gate for /<id>/update|delete (TEXT pk: empty or

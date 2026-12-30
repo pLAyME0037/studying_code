@@ -12,8 +12,8 @@ export async function AdminHeader({ title }: { title: string }) {
     "px-2 py-1 rounded text-sm text-subtext0 hover:bg-surface0 hover:text-text";
   return (
     <header className="shrink-0 sticky top-0 z-30 bg-mantle shadow-sm border-b border-surface0">
-      <div className="flex items-center justify-between px-4 py-1">
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap gap-y-1 items-center justify-between px-4 py-1">
+        <div className="flex items-center gap-2 min-w-0">
           <button
             data-sidebar-toggle
             className="p-2 -ml-2 rounded-lg text-subtext0 hover:bg-surface0 focus:outline-none focus:ring-2 focus:ring-blue"
@@ -44,7 +44,7 @@ export async function AdminHeader({ title }: { title: string }) {
           <h1 className="text-lg font-semibold text-text truncate">{title}</h1>
         </div>
 
-        <div className="flex items-center space-x-3">
+        <div className="flex items-center space-x-3 ml-auto">
           <div className="flex items-center gap-1">
             <button
               data-set-theme="light"
@@ -68,6 +68,15 @@ export async function AdminHeader({ title }: { title: string }) {
           <div className="flex items-center gap-1">
             <LangForm back={back} />
           </div>
+          <button
+            type="button"
+            data-telescope-help
+            title="Shortcuts & tools (?)"
+            aria-label="Keyboard shortcuts and tools"
+            className="px-2 py-1 text-sm font-semibold border border-surface0 text-subtext0 hover:bg-surface0 hover:text-text cursor-pointer"
+          >
+            ?
+          </button>
         </div>
       </div>
     </header>

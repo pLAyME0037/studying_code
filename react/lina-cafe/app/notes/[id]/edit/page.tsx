@@ -36,7 +36,7 @@ export default async function NoteEditPage({ params }: Params) {
         <form
           method="POST"
           action={`/notes/${note.id}/update`}
-          className="mb-4 flex gap-2 items-end bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700"
+          className="mb-4 flex flex-wrap gap-2 items-end bg-white dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700"
         >
           <div>
             <label className="block text-sm text-gray-600 dark:text-gray-300 mb-1">

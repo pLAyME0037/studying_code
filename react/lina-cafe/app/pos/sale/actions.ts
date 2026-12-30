@@ -10,6 +10,8 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/app/lib/auth";
 import { db } from "@/app/lib/db";
+import { postJournal } from "@/app/lib/journal";
+import { fifoAvailableMilli, fifoTake } from "@/app/lib/fifo";
 import { formText } from "@/app/lib/crud";
 import {
   auditLastInsertId,
@@ -98,6 +100,7 @@ export async function completeSale(
 
   db.exec("BEGIN");
   try {
+    let cogsTotal = 0;
     try {
       db.prepare(
         "INSERT INTO orders (id, org_unit_id, staff_id, customer_id, " +
@@ -170,6 +173,13 @@ export async function completeSale(
       if (avail + 1e-9 < line.qty) {
         throw new Error("Not enough stock for a sale line.");
       }
+      const qtyMilli = Math.round(line.qty * 1000);
+      const fifoMode =
+        qtyMilli > 0 &&
+        fifoAvailableMilli(user.org_unit_id, line.pid) >= qtyMilli;
+      let lineCogs = fifoMode
+        ? 0
+        : Math.round(line.unitCost * line.qty);
       let need = line.qty;
       for (const r of capped) {
         if (need <= 1e-9) break;
@@ -177,6 +187,17 @@ export async function completeSale(
         const take = have < need ? have : need;
         if (take <= 0) continue;
         const balance = have - take;
+        if (fifoMode) {
+          const consumed = fifoTake(
+            user.org_unit_id,
+            line.pid,
+            Math.round(take * 1000),
+          );
+          if (!consumed.success) {
+            throw new Error("Could not consume FIFO cost lots.");
+          }
+          lineCogs += consumed.totalCostKhr;
+        }
         try {
           decStmt.run(take.toFixed(4), r.id);
         } catch {
@@ -195,6 +216,7 @@ export async function completeSale(
         }
         need -= take;
       }
+      cogsTotal += lineCogs;
     }
 
     // Cash payment for the total (so sales reports + finance see it).
@@ -214,6 +236,31 @@ export async function completeSale(
       });
     } catch {
       throw new Error("Could not record the payment.");
+    }
+
+    // Sale journal: DR cash / CR revenue + FIFO COGS pair.
+    const totalKhr = Math.round(subtotal);
+    if (totalKhr > 0) {
+      const lines = [
+        { account_code: "COA_1010", is_debit: true, amount_khr: totalKhr },
+        { account_code: "COA_4010", is_debit: false, amount_khr: totalKhr },
+      ];
+      if (cogsTotal > 0) {
+        lines.push({ account_code: "COA_5010", is_debit: true, amount_khr: cogsTotal });
+        lines.push({ account_code: "COA_1200", is_debit: false, amount_khr: cogsTotal });
+      }
+      const jr = postJournal({
+        orgUnitId: user.org_unit_id,
+        entryDate: new Date().toISOString().slice(0, 10),
+        sourceType: "POS_SALE",
+        sourceId: orderId,
+        description: orderNumber,
+        userId: user.id,
+        lines,
+      });
+      if (jr.status === "VIOLATION") {
+        throw new Error("Could not post the sale to the journal: " + (jr.error ?? ""));
+      }
     }
 
     db.exec("COMMIT");

@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* cat:  = Catppuccin palette utility (unconditional; the value itself
+   auto-flips with .dark via the --ctp-* vars underneath).
+   darkcat: = explicit .dark override, for the (rare) element whose gray
+   ROLE NUMBER differs between palettes: `cat:bg-amber-50 darkcat:bg-gray-200`. */
+@custom-variant cat (&);
+@custom-variant darkcat (&:where(.dark, .dark *));
 
 /* ===== Catppuccin palette (Phase 12 theme) =============================
    Raw --ctp-* values live on :root (Latte, light) and .dark (Mocha,
@@ -17,6 +23,16 @@
    NOTE: never write `text-base` - Tailwind's font-size utility of that
    name wins; use `text-onbase` for accent-contrast text. */
 :root {
+    --ctp-gray-50: #eff1f5;
+    --ctp-gray-100: #e6e9ef;
+    --ctp-gray-200: #dce0e8;
+    --ctp-gray-300: #ccd0da;
+    --ctp-gray-400: #bcc0cc;
+    --ctp-gray-500: #9ca0b0;
+    --ctp-gray-600: #6c6f85;
+    --ctp-gray-700: #4c4f69;
+    --ctp-gray-800: #34364d;
+    --ctp-gray-900: #1f2138;
     --ctp-base: #eff1f5;
     --ctp-mantle: #e6e9ef;
     --ctp-crust: #dce0e8;
@@ -37,6 +53,16 @@
 }
 
 .dark {
+    --ctp-gray-50: #1e1e2e;
+    --ctp-gray-100: #181825;
+    --ctp-gray-200: #11111b;
+    --ctp-gray-300: #313244;
+    --ctp-gray-400: #45475a;
+    --ctp-gray-500: #6c7086;
+    --ctp-gray-600: #a6adc8;
+    --ctp-gray-700: #cdd6f4;
+    --ctp-gray-800: #e2e9f9;
+    --ctp-gray-900: #f2f5fd;
     --ctp-base: #1e1e2e;
     --ctp-mantle: #181825;
     --ctp-crust: #11111b;
@@ -305,3 +331,598 @@ main::-webkit-scrollbar-thumb:hover {
     scrollbar-width: none;
 }
 
+
+/* ===== Telescope route finder (js/Telescope.js, header.c tel_routes) ===== */
+.tel-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(0, 0, 0, 0.52);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+.tel-backdrop.hidden {
+    display: none;
+}
+.tel-dialog {
+    width: min(82vw, 72rem);
+    height: 75vh;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ctp-base);
+    color: var(--ctp-text);
+    border: 1px solid var(--ctp-surface0);
+    border-radius: 0;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.32);
+}
+.tel-head {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    background: var(--ctp-mantle);
+    border-bottom: 1px solid var(--ctp-surface0);
+}
+.tel-head-left {
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    min-width: 0;
+}
+.tel-title {
+    font-size: 0.9375rem;
+    font-weight: 700;
+}
+.tel-hint {
+    font-size: 0.75rem;
+    color: var(--ctp-subtext0);
+}
+.tel-head-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+}
+.tel-btn {
+    padding: 0.25rem 0.55rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--ctp-surface0);
+    background: var(--ctp-mantle);
+    color: var(--ctp-text);
+    cursor: pointer;
+    border-radius: 0;
+}
+.tel-btn:hover {
+    background: var(--ctp-surface0);
+}
+.tel-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.tel-btn-active,
+.tel-btn-primary {
+    background: var(--ctp-blue);
+    border-color: var(--ctp-blue);
+    color: var(--ctp-onbase);
+}
+.tel-btn-active:hover,
+.tel-btn-primary:hover {
+    filter: brightness(0.92);
+    background: var(--ctp-blue);
+}
+.tel-search-wrap {
+    flex-shrink: 0;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--ctp-surface0);
+    background: var(--ctp-mantle);
+}
+.tel-search-wrap.hidden {
+    display: none;
+}
+.tel-search {
+    width: 100%;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.9375rem;
+    border: 1px solid var(--ctp-surface0);
+    background: var(--ctp-base);
+    color: var(--ctp-text);
+    border-radius: 0;
+}
+.tel-search:focus {
+    outline: 1px solid var(--ctp-blue);
+    border-color: var(--ctp-blue);
+}
+.tel-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: minmax(16rem, 24rem) 1fr;
+}
+.tel-body.hidden {
+    display: none;
+}
+.tel-list {
+    min-height: 0;
+    overflow-y: auto;
+    border-right: 1px solid var(--ctp-surface0);
+    background: var(--ctp-base);
+}
+.tel-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 0.55rem 0.75rem;
+    border: 0;
+    border-bottom: 1px solid var(--ctp-surface0);
+    background: transparent;
+    color: var(--ctp-text);
+    cursor: pointer;
+    border-radius: 0;
+}
+.tel-item:hover {
+    background: var(--ctp-mantle);
+}
+.tel-item.tel-active {
+    background: color-mix(in srgb, var(--ctp-blue) 16%, transparent);
+    border-left: 3px solid var(--ctp-blue);
+    padding-left: calc(0.75rem - 3px);
+}
+.tel-item-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+.tel-item-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.tel-item-path {
+    font-size: 0.75rem;
+    font-family: ui-monospace, monospace;
+    color: var(--ctp-subtext0);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    margin-top: 0.1rem;
+}
+.tel-badge {
+    flex-shrink: 0;
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.35rem;
+    border: 1px solid var(--ctp-surface0);
+    background: var(--ctp-mantle);
+    color: var(--ctp-subtext0);
+}
+.tel-badge-perm {
+    color: var(--ctp-blue);
+}
+.tel-empty,
+.tel-preview-msg {
+    padding: 1rem;
+    font-size: 0.875rem;
+    color: var(--ctp-subtext0);
+}
+.tel-preview {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--ctp-mantle);
+}
+.tel-preview-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid var(--ctp-surface0);
+    background: var(--ctp-mantle);
+}
+.tel-preview-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+    font-size: 0.8125rem;
+}
+.tel-meta-path {
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+    color: var(--ctp-subtext0);
+}
+.tel-preview-body {
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+.tel-preview-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: var(--ctp-base);
+}
+.tel-preview-pre {
+    margin: 0;
+    padding: 0.75rem;
+    overflow: auto;
+    font-size: 0.75rem;
+    font-family: ui-monospace, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+.tel-help {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.tel-help.hidden {
+    display: none;
+}
+.tel-help-intro {
+    margin: 0;
+    font-size: 0.875rem;
+    color: var(--ctp-subtext0);
+}
+.tel-help-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+.tel-help-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--ctp-surface0);
+    background: var(--ctp-mantle);
+    font-size: 0.875rem;
+}
+.tel-help-row kbd {
+    flex-shrink: 0;
+    min-width: 7.5rem;
+    text-align: center;
+    padding: 0.2rem 0.45rem;
+    font-family: ui-monospace, monospace;
+    font-size: 0.75rem;
+    font-weight: 700;
+    border: 1px solid var(--ctp-surface0);
+    background: var(--ctp-base);
+    color: var(--ctp-blue);
+}
+.tel-help-note {
+    font-size: 0.8125rem;
+    color: var(--ctp-subtext0);
+}
+@media (max-width: 767.98px) {
+    .tel-backdrop {
+        padding: 0;
+    }
+    .tel-dialog {
+        width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+    }
+    .tel-body {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr 1fr;
+    }
+    .tel-list {
+        border-right: 0;
+        border-bottom: 1px solid var(--ctp-surface0);
+    }
+}
+
+/* ===== Phone view: master/child tables ================================
+   <640px (sm tier): rows reflow into stacked cards - same DOM, CSS
+   only; each td prints its column label from data-label via ::before.
+   640-767px: the table keeps its shape but min-width (48rem) engages
+   the wrapper's horizontal scroll instead of squashing columns.
+   >=768px: min-width never binds - desktop unchanged. */
+.master-table,
+.child-table {
+    min-width: 48rem;
+}
+
+@media (max-width: 639.98px) {
+    .master-table,
+    .child-table,
+    .list-table {
+        display: block;
+        min-width: 0;
+    }
+
+    .master-table > thead,
+    .master-table > tbody,
+    .child-table > thead,
+    .child-table > tbody,
+    .list-table > thead,
+    .list-table > tbody {
+        display: block;
+    }
+
+    .master-table > thead > tr:first-child,
+    .child-table > thead > tr:first-child,
+    .list-table > thead > tr:first-child {
+        display: none;
+    }
+
+    .master-table > thead > tr:not(:first-child) {
+        display: block;
+        margin: 0;
+        border-radius: 0;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td {
+        display: block;
+        padding: 0.125rem 0;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td:first-child {
+        display: none;
+    }
+
+    .master-table > thead > tr:not(:first-child) > td:last-child > div {
+        width: 100%;
+    }
+
+    .master-table > tbody > tr[data-row-id]:not(.hidden),
+    .child-table > tbody > tr[data-row-id]:not(.hidden) {
+        display: block;
+        margin: 0;
+        border: 1px solid var(--ctp-surface0);
+        border-radius: 0;
+        background: var(--ctp-base);
+        overflow: hidden;
+    }
+
+    .list-table > tbody > tr:not(.hidden) {
+        display: block;
+        margin: 0;
+        border: 1px solid var(--ctp-surface0);
+        border-radius: 0;
+        background: var(--ctp-base);
+        overflow: hidden;
+    }
+
+    .master-table > tbody > tr:not(.hidden) > td[data-label],
+    .child-table > tbody > tr:not(.hidden) > td[data-label],
+    .list-table > tbody > tr:not(.hidden) > td[data-label] {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.375rem 0.625rem;
+        overflow-wrap: anywhere;
+        border-bottom: 1px solid var(--ctp-surface0);
+    }
+
+    .master-table > tbody > tr:not(.hidden) > td[data-label]:last-child,
+    .child-table > tbody > tr:not(.hidden) > td[data-label]:last-child,
+    .list-table > tbody > tr:not(.hidden) > td[data-label]:last-child {
+        border-bottom: 0;
+    }
+
+    .master-table > tbody > tr:not(.hidden) > td[data-label]::before,
+    .child-table > tbody > tr:not(.hidden) > td[data-label]::before,
+    .list-table > tbody > tr:not(.hidden) > td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 auto;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: var(--ctp-subtext0);
+    }
+
+    .master-table > tbody > tr:not([data-row-id]):not(.hidden):not(.detail-panel-row),
+    .child-table > tbody > tr:not([data-row-id]):not(.hidden) {
+        display: block;
+        margin: 0;
+    }
+
+    .master-table > tbody > tr.detail-panel-row {
+        display: block;
+        margin: 0;
+    }
+}
+
+/* ===== Create-table popup card (compact, radius 0, auto height) ====== */
+.md-create-toggle {
+    list-style: none;
+}
+.md-create-toggle::-webkit-details-marker {
+    display: none;
+}
+.md-create-popup {
+    margin: 0;
+    border-radius: 0;
+}
+
+/* ===== Fuzzy-find menu shared by COL_TYPE_INPUT_SELECT inputs/selects */
+.md-fuzzy-menu {
+    position: absolute;
+    z-index: 60;
+    margin: 0;
+    max-height: 16rem;
+    overflow-y: auto;
+    background: var(--ctp-gray-100);
+    border: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+}
+.md-fuzzy-item {
+    display: block;
+    width: 100%;
+    padding: 0.25rem 0.375rem;
+    text-align: left;
+    font-size: 0.75rem;
+    color: var(--ctp-gray-700);
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    cursor: pointer;
+}
+.md-fuzzy-item:last-child {
+    border-bottom: 0;
+}
+.md-fuzzy-item:hover,
+.md-fuzzy-item.md-fuzzy-active {
+    background: var(--ctp-gray-300);
+}
+.md-fuzzy-item mark {
+    background: transparent;
+    color: var(--ctp-blue);
+    font-weight: 600;
+}
+
+/* ===== Master create overlay ========================================= */
+.md-create-shell > summary {
+    list-style: none;
+}
+.md-create-shell > summary::-webkit-details-marker {
+    display: none;
+}
+.md-create-shell:not([open]) .md-create-dialog {
+    display: none;
+}
+.md-create-shell[open] .md-create-dialog {
+    display: flex;
+    flex-direction: column;
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 65vw;
+    height: 85vh;
+    max-height: 90vh;
+    overflow: hidden;
+    margin: 0;
+    border: 1px solid var(--ctp-gray-300);
+    border-radius: 0;
+    background: var(--ctp-gray-50);
+    color: var(--ctp-gray-700);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+    z-index: 110;
+}
+@media (max-width: 767.98px) {
+    .md-create-shell[open] .md-create-dialog {
+        left: 0;
+        top: 0;
+        transform: none;
+        width: 100vw;
+        max-width: 100vw;
+        height: 100vh;
+        max-height: 100vh;
+        overflow: hidden;
+    }
+}
+.md-create-dialog input,
+.md-create-dialog select,
+.md-create-dialog textarea,
+.md-create-dialog button {
+    border-radius: 0;
+}
+.md-create-dialog [data-md-helper-item].hidden,
+.md-create-dialog [data-md-helper-empty].hidden {
+    display: none;
+}
+
+/* Right-hand helper preview: keep the image inside its panel. */
+.md-helper-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    max-width: 100%;
+    max-height: 22rem;
+    overflow: hidden;
+    padding: 0.25rem;
+}
+.md-helper-img {
+    max-width: 100%;
+    max-height: 20rem;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+.md-helper-img.hidden {
+    display: none;
+}
+
+/* Recommendation/option lists in the helper pane. */
+.md-rec-item {
+    cursor: pointer;
+}
+.md-rec-item.md-rec-active,
+.md-rec-item:focus-visible {
+    background: var(--ctp-gray-300);
+    outline: 1px solid var(--ctp-gray-500);
+    outline-offset: -1px;
+}
+.md-rec-item.md-rec-selected,
+.md-rec-item[aria-selected="true"] {
+    background: var(--ctp-gray-300);
+    font-weight: 600;
+}
+.md-rec-item.hidden {
+    display: none;
+}
+
+/* ===== Semantic gray ramp for cat:/darkcat: utilities ==================
+   The stock Tailwind gray-* utilities stay stock for existing lina markup
+   (which pairs them with explicit dark: partners). cat:/darkcat: utilities
+   resolve to the role-stable Catppuccin ramp instead, so one class flips
+   with .dark without a dark: partner. */
+.cat\:bg-gray-50 { background-color: var(--ctp-gray-50); }
+.cat\:bg-gray-100 { background-color: var(--ctp-gray-100); }
+.cat\:bg-gray-100\/95 { background-color: color-mix(in oklab, var(--ctp-gray-100) 95%, transparent); }
+.cat\:bg-gray-200 { background-color: var(--ctp-gray-200); }
+.cat\:bg-gray-200\/50 { background-color: color-mix(in oklab, var(--ctp-gray-200) 50%, transparent); }
+.cat\:bg-gray-300 { background-color: var(--ctp-gray-300); }
+.cat\:bg-gray-400 { background-color: var(--ctp-gray-400); }
+.cat\:bg-gray-700 { background-color: var(--ctp-gray-700); }
+.cat\:border-gray-300 { border-color: var(--ctp-gray-300); }
+.cat\:border-gray-50 { border-color: var(--ctp-gray-50); }
+.cat\:border-gray-50\/25 { border-color: color-mix(in oklab, var(--ctp-gray-50) 25%, transparent); }
+.cat\:border-gray-50\/60 { border-color: color-mix(in oklab, var(--ctp-gray-50) 60%, transparent); }
+.cat\:divide-gray-300 > :not(:last-child) { border-color: var(--ctp-gray-300); }
+.cat\:text-gray-50 { color: var(--ctp-gray-50); }
+.cat\:text-gray-400 { color: var(--ctp-gray-400); }
+.cat\:text-gray-500 { color: var(--ctp-gray-500); }
+.cat\:text-gray-600 { color: var(--ctp-gray-600); }
+.cat\:text-gray-700 { color: var(--ctp-gray-700); }
+.cat\:placeholder\:text-gray-500::placeholder { color: var(--ctp-gray-500); }
+.cat\:file\:bg-gray-200::file-selector-button { background-color: var(--ctp-gray-200); }
+.cat\:file\:border-gray-300::file-selector-button { border-color: var(--ctp-gray-300); }
+.cat\:file\:text-gray-700::file-selector-button { color: var(--ctp-gray-700); }
+.cat\:hover\:bg-gray-50:hover { background-color: var(--ctp-gray-50); }
+.cat\:hover\:bg-gray-300:hover { background-color: var(--ctp-gray-300); }
+.cat\:hover\:bg-gray-300\/30:hover { background-color: color-mix(in oklab, var(--ctp-gray-300) 30%, transparent); }
+.cat\:hover\:bg-gray-600:hover { background-color: var(--ctp-gray-600); }
+.cat\:hover\:text-gray-700:hover { color: var(--ctp-gray-700); }
+.darkcat\:bg-gray-700:where(.dark, .dark *) { background-color: var(--ctp-gray-700); }
+.darkcat\:hover\:bg-gray-600:where(.dark, .dark *):hover { background-color: var(--ctp-gray-600); }

@@ -16,6 +16,8 @@ import {
   type AuditRequest,
 } from "./audit";
 import { SHOP_ACT, shopActivity } from "./shop-activity";
+import { postJournal } from "./journal";
+import { fifoAvailableMilli, fifoTake } from "./fifo";
 import {
   SID_COOKIE,
   SID_COOKIE_OPTIONS,
@@ -102,6 +104,7 @@ async function cartAddCommon(
       price: 0,
       cost: 0,
       stock: 0,
+      image: "",
       valid: true,
     });
   } else {
@@ -215,6 +218,12 @@ function runCheckoutTxn(args: {
     if (!org || !staff || !org.id || !staff.id) {
       throw new CheckoutFail("err_org");
     }
+    const actorRow = queryOne<{ id: string }>(
+      "SELECT COALESCE((SELECT user_id FROM staff WHERE id = ?), " +
+        "(SELECT id FROM users WHERE deleted_at IS NULL ORDER BY id LIMIT 1)) AS id;",
+      staff.id,
+    );
+    const actorId = actorRow?.id ? String(actorRow.id) : "";
 
     // Customer: reuse by phone, else create customers (+ users) rows.
     let customerId = "";
@@ -300,6 +309,7 @@ function runCheckoutTxn(args: {
     }
 
     // Lines + stock movement.
+    let cogsTotal = 0;
     const stockRowsSql =
       "SELECT id, quantity FROM inventory_stocks " +
       "WHERE product_id = ? AND deleted_at IS NULL " +
@@ -341,12 +351,25 @@ function runCheckoutTxn(args: {
         throw new CheckoutFail("err_low_stock");
       }
 
+      const qtyMilli = Math.round(it.qty * 1000);
+      const fifoMode =
+        qtyMilli > 0 && fifoAvailableMilli(org.id, it.id) >= qtyMilli;
+      let lineCogs = fifoMode ? 0 : Math.round(it.cost * it.qty);
       let need = it.qty;
       for (const r of rows) {
         if (need <= 1e-9) break;
         const take = Math.min(r.qty, need);
         if (take <= 0) continue;
         const balance = r.qty - take;
+        if (fifoMode) {
+          const consumed = fifoTake(
+            org.id,
+            it.id,
+            Math.round(take * 1000),
+          );
+          if (!consumed.success) throw new CheckoutFail("err_dec_stock");
+          lineCogs += consumed.totalCostKhr;
+        }
         try {
           db.prepare(
             "UPDATE inventory_stocks SET quantity = quantity - ? WHERE id = ?;",
@@ -371,6 +394,7 @@ function runCheckoutTxn(args: {
         }
         need -= take;
       }
+      cogsTotal += lineCogs;
     }
 
     // Delivery row carries the guest contact for staff fulfilment.
@@ -384,6 +408,31 @@ function runCheckoutTxn(args: {
       throw new CheckoutFail("err_delivery");
     }
     // `note` travels in the form only — webc_pos stores no column for it.
+
+    // Double-entry journal: DR cash / CR revenue (+ FIFO COGS pair).
+    const totalKhr = Math.round(cart.subtotal);
+    if (totalKhr > 0) {
+      const lines = [
+        { account_code: "COA_1010", is_debit: true, amount_khr: totalKhr },
+        { account_code: "COA_4010", is_debit: false, amount_khr: totalKhr },
+      ];
+      if (cogsTotal > 0) {
+        lines.push({ account_code: "COA_5010", is_debit: true, amount_khr: cogsTotal });
+        lines.push({ account_code: "COA_1200", is_debit: false, amount_khr: cogsTotal });
+      }
+      const jr = postJournal({
+        orgUnitId: org.id,
+        entryDate: new Date().toISOString().slice(0, 10),
+        sourceType: "POS_SALE",
+        sourceId: orderId,
+        description: orderNumber,
+        userId: actorId,
+        lines,
+      });
+      if (jr.status === "VIOLATION") {
+        throw new CheckoutFail("err_save_order");
+      }
+    }
 
     db.exec("COMMIT");
     return { orderId, failKey: null };

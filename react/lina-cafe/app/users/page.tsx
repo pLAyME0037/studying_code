@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-img-element */
 import { cookies, headers } from "next/headers";
 import { AdminChrome } from "@/app/ui/admin-chrome";
 import { Pagination } from "@/app/ui/pagination";
@@ -97,12 +98,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
             key={u.id}
             className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
-            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td data-label="#" className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
               <div className="flex flex-col gap-1 items-start">
                 {u.id}
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap text-left">
+            <td data-label="Profile" className="px-6 py-4 whitespace-nowrap text-left">
               <div className="w-10 h-10 relative rounded-full ring-4 ring-white dark:ring-gray-800 shadow-sm bg-gray-100 dark:bg-gray-700 group">
                 <img
                   src={hasPic ? u.profile_pic! : PLACEHOLDER_PIC}
@@ -111,27 +112,27 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
                 />
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td data-label="Name" className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
               <div className="flex flex-col gap-1 items-center">
                 {u.name}
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td data-label="Username" className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
               <div className="flex flex-col gap-1 items-center">
                 {u.username}
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td data-label="Email" className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
               <div className="flex flex-col gap-1 items-end">
                 {u.email}
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
+            <td data-label="Phone" className="px-6 py-4 whitespace-nowrap dark:text-white text-left">
               <div className="flex flex-col gap-1 items-end">
                 {u.phone}
               </div>
             </td>
-            <td className="px-6 py-4 whitespace-nowrap text-left">
+            <td data-label="Action" className="px-6 py-4 whitespace-nowrap text-left">
                 <a
                   href={`/users/${u.id}/edit`}
                   className="mr-2 px-2 py-1 rounded text-xs bg-amber-500 hover:bg-amber-600 text-white"
@@ -306,7 +307,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Search
       </form>
 
       <div className="overflow-x-auto">
-        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+        <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700 list-table">
           <thead className="bg-gray-50 dark:bg-gray-700">
             <tr>
               <th className={TH_CLASS}>#</th>

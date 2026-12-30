@@ -15,6 +15,8 @@ import { queryAll, queryOne } from "@/app/lib/db";
 // into "today".
 const DAY_MS = 86400 * 1000;
 const BAR_H = 72; // dashboard.c BAR_H — bar pixel ceiling
+const SPARK_MID = 14;
+const SPARK_AMP = 12;
 
 type Kpi = {
   label: string;
@@ -22,6 +24,15 @@ type Kpi = {
   delta: string;
   deltaShow: boolean;
   deltaTone: number; // 1 green, 0 red, 2 neutral
+  href?: string;
+};
+type ChartDay = {
+  day: string;
+  revenue: string;
+  spending: string;
+  revH: number;
+  spendH: number;
+  growthS: string;
 };
 type DayRow = { d: string; sales: number; n: number; mineSales: number; mineN: number };
 type DashOrder = {
@@ -64,6 +75,29 @@ type Ws = {
   delDone: number;
   delivs: DashDeliv[];
   outOfStock: number;
+  chart: ChartDay[];
+  chartPts: string;
+  chartRevSum: string;
+  chartSpendSum: string;
+  chartNet: string;
+  chartNetTone: boolean;
+  chartGrowth: string;
+  chartGrowthTone: number;
+  fifoValue: string;
+  reorderCount: number;
+  shrinkage: string;
+  cashKhr: string;
+  drafts: number;
+  arOpen: string;
+  apOpen: string;
+  balanceChip: string;
+  balanceOk: boolean;
+  periodCode: string;
+  periodStatus: string;
+  burnHas: boolean;
+  burnPct: number;
+  burnSpent: string;
+  burnCap: string;
 };
 
 // ---- helpers (dashboard.c: iso_day / local_hm / money / col_double) -----
@@ -165,7 +199,9 @@ const Q_COUNTS =
   " WHERE deleted_at IS NULL AND closed_at IS NULL " +
   " AND substr(opened_at, 1, 10) < ?) AS stale, " +
   "(SELECT COUNT(*) FROM orders " +
-  " WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING') AS pending;";
+  " WHERE deleted_at IS NULL AND order_status_dict_id = 'PENDING') AS pending, " +
+  "(SELECT COUNT(*) FROM journals " +
+  " WHERE status = 'DRAFT' AND deleted_at IS NULL) AS drafts;";
 
 const Q_RECENT_TAIL =
   "FROM orders o " +
@@ -215,6 +251,72 @@ const Q_DEL_LIST =
   "WHEN 'pending' THEN 0 WHEN 'in_transit' THEN 1 ELSE 2 END, " +
   "COALESCE(d.dispatched_at, '') DESC LIMIT 12;";
 
+// Finance workspace + manager stock widgets (dashboard.c q_cash / q_balance /
+// q_ar_due / q_ap_due / q_period / q_burn / q_fifo / q_shrink adapted to the
+// lina-cafe journal schema).
+const Q_CHART_REV =
+  "SELECT substr(created_at, 1, 10) AS d, " +
+  "COALESCE(SUM(total_amount), 0) AS v FROM orders " +
+  "WHERE deleted_at IS NULL AND substr(created_at, 1, 10) >= ? " +
+  "GROUP BY 1;";
+
+const Q_CHART_SPEND =
+  "SELECT substr(j.post_date, 1, 10) AS d, " +
+  "COALESCE(SUM(CASE WHEN jl.is_debit = 1 THEN jl.base_amount_khr " +
+  "ELSE -jl.base_amount_khr END), 0) AS v " +
+  "FROM journals j JOIN journal_lines jl ON jl.journal_id = j.id " +
+  "JOIN chart_of_accounts a ON a.id = jl.account_id " +
+  "WHERE j.status = 'POSTED' AND j.deleted_at IS NULL " +
+  "AND a.account_type IN ('COGS', 'EXPENSE') " +
+  "AND substr(j.post_date, 1, 10) >= ? GROUP BY 1;";
+
+const Q_CASH =
+  "SELECT a.account_code AS code, SUM(CASE WHEN jl.is_debit = 1 " +
+  "THEN jl.base_amount_khr ELSE -jl.base_amount_khr END) AS bal " +
+  "FROM journal_lines jl JOIN journals j ON j.id = jl.journal_id " +
+  "JOIN chart_of_accounts a ON a.id = jl.account_id " +
+  "WHERE j.status = 'POSTED' AND j.deleted_at IS NULL " +
+  "AND a.account_code = '1010' GROUP BY a.account_code;";
+
+const Q_BALANCE =
+  "SELECT COALESCE(SUM(CASE WHEN jl.is_debit = 1 THEN jl.base_amount_khr " +
+  "ELSE -jl.base_amount_khr END), 0) AS off " +
+  "FROM journal_lines jl JOIN journals j ON j.id = jl.journal_id " +
+  "WHERE j.status = 'POSTED' AND j.deleted_at IS NULL;";
+
+const Q_AR_OPEN =
+  "SELECT COALESCE(SUM(MAX(0, o.total_amount - COALESCE((SELECT SUM(p.amount) " +
+  "FROM payments p WHERE p.order_id = o.id AND p.payment_status = 'COMPLETED' " +
+  "AND p.deleted_at IS NULL), 0))), 0) AS amt FROM orders o " +
+  "WHERE o.deleted_at IS NULL;";
+
+const Q_AP_OPEN =
+  "SELECT COALESCE(SUM(po.base_total_khr), 0) AS amt FROM purchase_orders po " +
+  "WHERE po.status NOT IN ('RECEIVED', 'CANCELLED');";
+
+const Q_BURN_SPENT =
+  "SELECT COALESCE(SUM(CASE WHEN jl.is_debit = 1 THEN jl.base_amount_khr " +
+  "ELSE -jl.base_amount_khr END), 0) AS amt FROM journal_lines jl " +
+  "JOIN journals j ON j.id = jl.journal_id " +
+  "JOIN chart_of_accounts a ON a.id = jl.account_id " +
+  "WHERE j.status = 'POSTED' AND j.deleted_at IS NULL " +
+  "AND j.fiscal_period_id = ? AND a.account_type = 'EXPENSE';";
+
+const Q_FIFO =
+  "SELECT COALESCE(SUM((qty_remaining_milli * unit_cost_khr + 500) / 1000), 0) AS v " +
+  "FROM stock_cost_lots WHERE qty_remaining_milli > 0 AND deleted_at IS NULL;";
+
+const Q_SHRINK =
+  "SELECT COALESCE(SUM(jl.base_amount_khr), 0) AS amt FROM journal_lines jl " +
+  "JOIN journals j ON j.id = jl.journal_id " +
+  "JOIN chart_of_accounts a ON a.id = jl.account_id " +
+  "WHERE j.status = 'POSTED' AND j.deleted_at IS NULL AND jl.is_debit = 1 " +
+  "AND a.account_code = '6510' AND substr(j.post_date, 1, 7) = ?;";
+
+function khr(v: number): string {
+  return Math.round(v).toLocaleString("en-US") + " KHR";
+}
+
 // ---- loader -------------------------------------------------------------
 
 async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
@@ -246,6 +348,36 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
     delDone: 0,
     delivs: [],
     outOfStock: 0,
+    chart: Array.from({ length: 7 }, () => ({
+      day: "",
+      revenue: "",
+      spending: "",
+      revH: 0,
+      spendH: 0,
+      growthS: "",
+    })),
+    chartPts: "",
+    chartRevSum: "",
+    chartSpendSum: "",
+    chartNet: "",
+    chartNetTone: true,
+    chartGrowth: "",
+    chartGrowthTone: 2,
+    fifoValue: "",
+    reorderCount: 0,
+    shrinkage: "",
+    cashKhr: "",
+    drafts: 0,
+    arOpen: "",
+    apOpen: "",
+    balanceChip: "",
+    balanceOk: true,
+    periodCode: "",
+    periodStatus: "none",
+    burnHas: false,
+    burnPct: 0,
+    burnSpent: "",
+    burnCap: "",
   };
 
   const now = Date.now();
@@ -271,6 +403,10 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
     ws.kind = 2;
     ws.roleCls = "bg-peach/15 text-peach border-peach/40";
     ws.workspace = "Delivery workspace";
+  } else if (rc === "SD-FINANCE" || rc === "SD-OWNER") {
+    ws.kind = 4;
+    ws.roleCls = "bg-green/15 text-green border-green/40";
+    ws.workspace = rc === "SD-OWNER" ? "Owner workspace" : "Finance workspace";
   } else {
     ws.kind = 3;
     return ws;
@@ -289,12 +425,14 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
       open: number;
       stale: number;
       pending: number;
+      drafts: number;
     }>(Q_COUNTS, today);
     if (r) {
       low = Number(r.low ?? 0);
       out0 = Number(r.out0 ?? 0);
       stale = Number(r.stale ?? 0);
       pending = Number(r.pending ?? 0);
+      ws.drafts = Number(r.drafts ?? 0);
     }
     ws.outOfStock = out0;
   }
@@ -377,9 +515,67 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
     }
   }
 
+  // ---- finance / owner workspace + manager stock widgets ---------------
+  let financeOff = 0;
+  if (ws.kind === 4) {
+    ws.drafts = Number(
+      queryOne<{ n: number }>(
+        "SELECT COUNT(*) AS n FROM journals WHERE status = 'DRAFT' AND deleted_at IS NULL;",
+      )?.n ?? 0,
+    );
+    const cash = queryOne<{ bal: number }>(Q_CASH);
+    ws.cashKhr = khr(colNum(cash?.bal));
+    financeOff = colNum(queryOne<{ off: number }>(Q_BALANCE)?.off);
+    ws.balanceOk = Math.abs(financeOff) < 0.5;
+    ws.balanceChip = ws.balanceOk
+      ? "Balanced"
+      : `Off by ${Math.round(financeOff)} KHR`;
+    ws.arOpen = khr(colNum(queryOne<{ amt: number }>(Q_AR_OPEN)?.amt));
+    ws.apOpen = khr(colNum(queryOne<{ amt: number }>(Q_AP_OPEN)?.amt));
+    ws.periodCode = today.slice(0, 7);
+    const period = queryOne<{ period_code: string; status: string; id: string }>(
+      "SELECT id, period_code, status FROM fiscal_periods WHERE deleted_at IS NULL " +
+        "AND start_date <= ? AND end_date >= ? ORDER BY start_date LIMIT 1;",
+      today,
+      today,
+    );
+    if (period) {
+      ws.periodCode = String(period.period_code ?? ws.periodCode);
+      ws.periodStatus = String(period.status ?? "none");
+      const spent = colNum(
+        queryOne<{ amt: number }>(Q_BURN_SPENT, period.id)?.amt,
+      );
+      ws.burnHas = false;
+      ws.burnCap = khr(0);
+      ws.burnSpent = khr(spent);
+      ws.burnPct = 0;
+    } else {
+      ws.periodStatus = "none";
+      ws.burnHas = false;
+      ws.burnSpent = khr(0);
+      ws.burnCap = khr(0);
+    }
+  }
+  if (ws.kind === 0) {
+    ws.reorderCount = low;
+    ws.fifoValue = khr(
+      colNum(queryOne<{ v: number }>(Q_FIFO)?.v),
+    );
+    ws.shrinkage = khr(
+      colNum(queryOne<{ amt: number }>(Q_SHRINK, today.slice(0, 7))?.amt),
+    );
+  }
+
   // ---- KPI strip --------------------------------------------------------
-  const addKpi = (label: string, value: string): Kpi => {
-    const k: Kpi = { label, value, delta: "", deltaShow: false, deltaTone: 2 };
+  const addKpi = (label: string, value: string, href?: string): Kpi => {
+    const k: Kpi = {
+      label,
+      value,
+      delta: "",
+      deltaShow: false,
+      deltaTone: 2,
+      href,
+    };
     ws.kpis.push(k);
     return k;
   };
@@ -443,33 +639,106 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
     k.deltaShow = true;
     k.deltaTone = 2;
     k.delta = "completed";
+  } else if (ws.kind === 4) {
+    let k = addKpi("Cash (KHR)", ws.cashKhr, "/reports/balance_sheet.html");
+    k.deltaShow = true;
+    k.deltaTone = 2;
+    k.delta = "drawer balance";
+
+    k = addKpi("DRAFT entries", String(ws.drafts), "/pos/finance?status=DRAFT");
+    k.deltaShow = true;
+    k.deltaTone = ws.drafts > 0 ? 0 : 1;
+    k.delta = ws.drafts > 0 ? "waiting to post" : "nothing pending";
+
+    k = addKpi("AR open", ws.arOpen, "/reports/ar_aging.html");
+    k.deltaShow = true;
+    k.deltaTone = 2;
+    k.delta = "unpaid invoices";
+
+    k = addKpi("AP open", ws.apOpen, "/reports/ap_aging.html");
+    k.deltaShow = true;
+    k.deltaTone = 2;
+    k.delta = "open purchase orders";
+
+    k = addKpi("Trial balance", ws.balanceChip, "/reports/trial_balance.html");
+    k.deltaShow = true;
+    k.deltaTone = ws.balanceOk ? 1 : 0;
+    k.delta = ws.balanceOk ? "debits == credits" : "ledger does not tie";
   }
 
-  // ---- 7-day bars (manager) --------------------------------------------
-  if (ws.kind === 0 && drows.length > 0) {
-    const vals: number[] = [];
+  // ---- 7-day revenue vs spending chart (manager + finance/owner) ------
+  // Revenue = order totals; spending = posted COGS + EXPENSE journal debits
+  // (0018 journal ledger). The sparkline plots day-over-day revenue growth
+  // across the 14-day window (each chart day has its prior day inside).
+  if (ws.kind === 0 || ws.kind === 4) {
+    const w14 = isoDay(now - 13 * DAY_MS);
+    const keys: string[] = [];
+    for (let i = 0; i < 14; ++i) keys.push(isoDay(now - i * DAY_MS));
+    const rev = new Array<number>(14).fill(0);
+    const spend = new Array<number>(14).fill(0);
+    for (const r of queryAll<{ d: string; v: number }>(Q_CHART_REV, w14)) {
+      const idx = keys.indexOf(String(r.d ?? ""));
+      if (idx >= 0) rev[idx] = colNum(r.v);
+    }
+    for (const r of queryAll<{ d: string; v: number }>(Q_CHART_SPEND, w14)) {
+      const idx = keys.indexOf(String(r.d ?? ""));
+      if (idx >= 0) spend[idx] = colNum(r.v);
+    }
     let maxv = 0;
     for (let i = 0; i < 7; ++i) {
-      const d = isoDay(now - (6 - i) * DAY_MS);
-      const r = drows.find((row) => row.d === d);
-      const v = r ? r.sales : 0;
-      vals.push(v);
-      if (v > maxv) maxv = v;
+      if (rev[i] > maxv) maxv = rev[i];
+      if (spend[i] > maxv) maxv = spend[i];
     }
+    const pts: string[] = [];
     for (let i = 0; i < 7; ++i) {
-      ws.bars[i].value = money(vals[i]);
-      if (vals[i] <= 0) {
-        ws.bars[i].pct = 0;
-      } else {
-        const pct = maxv > 0 ? Math.trunc((vals[i] / maxv) * BAR_H) : BAR_H;
-        ws.bars[i].pct = pct < 2 ? 2 : pct;
+      const ci = 6 - i; // chart index 0 = oldest, 6 = today
+      const rv = rev[ci];
+      const sp = spend[ci];
+      ws.chart[i].day = `${keys[ci].slice(8, 10)}/${keys[ci].slice(5, 7)}`;
+      ws.chart[i].revenue = money(rv);
+      ws.chart[i].spending = money(sp);
+      if (rv > 0) {
+        const h = maxv > 0 ? Math.trunc((rv / maxv) * BAR_H) : BAR_H;
+        ws.chart[i].revH = h < 2 ? 2 : h;
       }
+      if (sp > 0) {
+        const h = maxv > 0 ? Math.trunc((sp / maxv) * BAR_H) : BAR_H;
+        ws.chart[i].spendH = h < 2 ? 2 : h;
+      }
+      const prev = rev[ci + 1];
+      let g: number;
+      if (prev <= 0) {
+        g = rv > 0 ? 100 : 0;
+        ws.chart[i].growthS = rv > 0 ? "new" : "0%";
+      } else {
+        g = ((rv - prev) / prev) * 100;
+        ws.chart[i].growthS = `${g >= 0 ? "+" : ""}${g.toFixed(0)}%`;
+      }
+      const gy = Math.max(-100, Math.min(100, g));
+      const y = SPARK_MID - (gy / 100) * SPARK_AMP;
+      pts.push(`${(i * (100 / 6)).toFixed(1)},${y.toFixed(1)}`);
     }
+    ws.chartPts = pts.join(" ");
+    let r7 = 0;
+    let rPrev = 0;
+    let sp7 = 0;
     for (let i = 0; i < 7; ++i) {
-      const d = isoDay(now - (6 - i) * DAY_MS);
-      ws.bars[i].day = `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+      r7 += rev[i];
+      sp7 += spend[i];
     }
-    ws.barsSum = money(s7);
+    for (let i = 7; i < 14; ++i) rPrev += rev[i];
+    ws.chartRevSum = money(r7);
+    ws.chartSpendSum = money(sp7);
+    ws.chartNet = money(r7 - sp7);
+    ws.chartNetTone = r7 - sp7 >= 0;
+    if (rPrev <= 0) {
+      ws.chartGrowth = "no prior-period data";
+      ws.chartGrowthTone = 2;
+    } else {
+      const g = ((r7 - rPrev) * 100) / rPrev;
+      ws.chartGrowth = `${g >= 0 ? "+" : ""}${g.toFixed(1)}% vs prior 7 days`;
+      ws.chartGrowthTone = r7 >= rPrev ? 1 : 0;
+    }
   }
 
   // ---- attention line (priority: stock risk > stale shift > queue) ------
@@ -552,6 +821,110 @@ async function dashboardLoad(au: AuthUser | null): Promise<Ws> {
   return ws;
 }
 
+
+function FinanceChart({ ws }: { ws: Ws }) {
+  const growthTone =
+    ws.chartGrowthTone === 1
+      ? "bg-green/15 text-green"
+      : ws.chartGrowthTone === 0
+        ? "bg-red/15 text-red"
+        : "bg-surface1 text-subtext0";
+  return (
+    <div className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-2">
+      <div className="flex items-center justify-between flex-wrap gap-x-3 gap-y-1">
+        <span className="text-xs text-overlay0 uppercase tracking-wide">
+          Revenue vs spending - last 7 days
+        </span>
+        <div className="flex items-center gap-2 text-xs flex-wrap">
+          <span className="flex items-center gap-1 text-subtext0">
+            <span className="inline-block w-2.5 h-2.5 bg-blue" />
+            Revenue
+          </span>
+          <span className="flex items-center gap-1 text-subtext0">
+            <span className="inline-block w-2.5 h-2.5 bg-peach" />
+            Spending
+          </span>
+          <span className={`px-1.5 py-0.5 font-medium ${growthTone}`}>
+            {ws.chartGrowth}
+          </span>
+        </div>
+      </div>
+      <div className="flex items-center gap-3 text-xs flex-wrap">
+        <span className="text-subtext0">
+          Revenue{" "}
+          <span className="font-semibold text-text">{ws.chartRevSum}</span>
+        </span>
+        <span className="text-subtext0">
+          Spending{" "}
+          <span className="font-semibold text-text">{ws.chartSpendSum}</span>
+        </span>
+        <span className="text-subtext0">
+          Net{" "}
+          <span
+            className={`font-semibold ${
+              ws.chartNetTone ? "text-green" : "text-red"
+            }`}
+          >
+            {ws.chartNet}
+          </span>
+        </span>
+      </div>
+      <div className="flex items-end gap-1.5" style={{ height: BAR_H }}>
+        {ws.chart.map((c, bi) => (
+          <div
+            key={bi}
+            className="flex-1 h-full flex gap-0.5 items-end justify-center"
+            data-chart-day
+            title={`${c.revenue} rev · ${c.spending} spend · ${c.growthS} day-over-day`}
+          >
+            <div className="w-1/2 bg-blue" style={{ height: `${c.revH}px` }} />
+            <div className="w-1/2 bg-peach" style={{ height: `${c.spendH}px` }} />
+          </div>
+        ))}
+      </div>
+      <svg
+        viewBox="0 0 100 28"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        className={`w-full h-7 ${
+          ws.chartGrowthTone === 1
+            ? "text-green"
+            : ws.chartGrowthTone === 0
+              ? "text-red"
+              : "text-subtext0"
+        }`}
+      >
+        <line
+          x1="0"
+          y1="14"
+          x2="100"
+          y2="14"
+          stroke="currentColor"
+          strokeOpacity="0.35"
+          strokeDasharray="3 3"
+          vectorEffect="non-scaling-stroke"
+        />
+        <polyline
+          points={ws.chartPts}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      </svg>
+      <div className="flex gap-1.5">
+        {ws.chart.map((c, bi) => (
+          <span key={bi} className="flex-1 text-center text-xs text-overlay0">
+            {c.day}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export const instant = false;
 export async function generateMetadata() {
   return { title: "Dashboard" };
@@ -594,12 +967,12 @@ export default async function DashboardPage() {
                 >
                   New sale
                 </a>
-                <a
+                <Link
                   href="/reports"
                   className="px-2.5 py-1.5 text-xs font-medium bg-surface1 text-text border border-surface0 hover:bg-surface0"
                 >
                   Reports
-                </a>
+                </Link>
                 <a
                   href="/pos/alerts"
                   className="px-2.5 py-1.5 text-xs font-medium bg-surface1 text-text border border-surface0 hover:bg-surface0"
@@ -622,12 +995,34 @@ export default async function DashboardPage() {
                 >
                   Shifts
                 </a>
-                <a
+                <Link
                   href="/reports"
                   className="px-2.5 py-1.5 text-xs font-medium bg-surface1 text-text border border-surface0 hover:bg-surface0"
                 >
                   Reports
-                </a>
+                </Link>
+              </>
+            )}
+            {ws.kind === 4 && (
+              <>
+                <Link
+                  href="/pos/finance"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-blue text-onbase hover:brightness-90"
+                >
+                  Finance
+                </Link>
+                <Link
+                  href="/pos/finance/periods"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-surface1 text-text border border-surface0 hover:bg-surface0"
+                >
+                  Periods
+                </Link>
+                <Link
+                  href="/reports"
+                  className="px-2.5 py-1.5 text-xs font-medium bg-surface1 text-text border border-surface0 hover:bg-surface0"
+                >
+                  Reports
+                </Link>
               </>
             )}
             <Link
@@ -647,30 +1042,56 @@ export default async function DashboardPage() {
         {/* KPI strip */}
         {ws.kpis.length > 0 && (
           <div className={`grid grid-cols-2 gap-2 ${kpiGridCls}`}>
-            {ws.kpis.map((k, ki) => (
-              <div
-                key={ki}
-                className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5"
-              >
-                <span className="text-xs text-overlay0 uppercase tracking-wide">
-                  {k.label}
-                </span>
-                <span className="text-xl font-bold text-text">{k.value}</span>
-                {k.deltaShow && (
-                  <span
-                    className={`text-xs ${
-                      k.deltaTone === 1
-                        ? "text-green"
-                        : k.deltaTone === 0
-                          ? "text-red"
-                          : "text-subtext0"
-                    }`}
-                  >
-                    {k.delta}
+            {ws.kpis.map((k, ki) =>
+              k.href ? (
+                <Link
+                  key={ki}
+                  href={k.href}
+                  className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95 transition-all"
+                >
+                  <span className="text-xs text-overlay0 uppercase tracking-wide">
+                    {k.label}
                   </span>
-                )}
-              </div>
-            ))}
+                  <span className="text-xl font-bold text-text">{k.value}</span>
+                  {k.deltaShow && (
+                    <span
+                      className={`text-xs ${
+                        k.deltaTone === 1
+                          ? "text-green"
+                          : k.deltaTone === 0
+                            ? "text-red"
+                            : "text-subtext0"
+                      }`}
+                    >
+                      {k.delta}
+                    </span>
+                  )}
+                </Link>
+              ) : (
+                <div
+                  key={ki}
+                  className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5"
+                >
+                  <span className="text-xs text-overlay0 uppercase tracking-wide">
+                    {k.label}
+                  </span>
+                  <span className="text-xl font-bold text-text">{k.value}</span>
+                  {k.deltaShow && (
+                    <span
+                      className={`text-xs ${
+                        k.deltaTone === 1
+                          ? "text-green"
+                          : k.deltaTone === 0
+                            ? "text-red"
+                            : "text-subtext0"
+                      }`}
+                    >
+                      {k.delta}
+                    </span>
+                  )}
+                </div>
+              ),
+            )}
           </div>
         )}
 
@@ -695,41 +1116,147 @@ export default async function DashboardPage() {
           </>
         )}
 
-        {/* manager: 7-day bars + recent orders | counter: my shift + my orders */}
+        {/* manager stock widgets: links into the reports */}
+        {ws.kind === 0 && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+            <Link
+              href="/reports/stock_value.html"
+              className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+            >
+              <span className="text-xs text-overlay0 uppercase tracking-wide">
+                FIFO stock value
+              </span>
+              <span className="text-lg font-bold text-text">{ws.fifoValue}</span>
+              <span className="text-xs text-subtext0">live lot cost →</span>
+            </Link>
+            <Link
+              href="/reports/low_stock.html"
+              className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+            >
+              <span className="text-xs text-overlay0 uppercase tracking-wide">
+                Reorder list
+              </span>
+              <span className="text-lg font-bold text-text">
+                {ws.reorderCount}
+              </span>
+              <span className="text-xs text-subtext0">at or below minimum →</span>
+            </Link>
+            <Link
+              href="/reports/stock_flow.html?period=month"
+              className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+            >
+              <span className="text-xs text-overlay0 uppercase tracking-wide">
+                Shrinkage (this month)
+              </span>
+              <span className="text-lg font-bold text-text">{ws.shrinkage}</span>
+              <span className="text-xs text-subtext0">stock out cost →</span>
+            </Link>
+          </div>
+        )}
+
+        {/* finance/owner widgets: fiscal period chip + budget burn bar + chart */}
+        {ws.kind === 4 && (
+          <>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+              <div className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-1.5">
+                <span className="text-xs text-overlay0 uppercase tracking-wide">
+                  Fiscal period
+                </span>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold text-text">
+                    {ws.periodCode}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 text-xs font-medium ${
+                      ws.periodStatus === "OPEN"
+                        ? "bg-green/15 text-green"
+                        : ws.periodStatus === "CLOSED"
+                          ? "bg-surface1 text-subtext0"
+                          : "bg-yellow/15 text-yellow"
+                    }`}
+                  >
+                    {ws.periodStatus}
+                  </span>
+                </div>
+                <Link
+                  href="/pos/finance/periods"
+                  className="text-xs text-blue hover:underline"
+                >
+                  Review and lock periods →
+                </Link>
+              </div>
+              <div className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-1.5">
+                <span className="text-xs text-overlay0 uppercase tracking-wide">
+                  Budget burn ({ws.periodCode})
+                </span>
+                {ws.burnHas ? (
+                  <>
+                    <div className="w-full bg-surface1 h-2">
+                      <div
+                        className="bg-blue h-2"
+                        style={{ width: `${ws.burnPct}%` }}
+                      />
+                    </div>
+                    <span className="text-xs text-subtext0">
+                      {ws.burnSpent} of {ws.burnCap} ({ws.burnPct}%)
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-xs text-subtext0">
+                    No budget set for this period.
+                  </span>
+                )}
+                <Link
+                  href="/reports/budget_vs_actual.html"
+                  className="text-xs text-blue hover:underline"
+                >
+                  Budget vs actual →
+                </Link>
+              </div>
+            </div>
+            <FinanceChart ws={ws} />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <Link
+                href="/pos/finance"
+                className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+              >
+                <span className="text-xs text-overlay0 uppercase tracking-wide">
+                  Journal ledger
+                </span>
+                <span className="text-sm font-semibold text-text">
+                  COGS &amp; expense lines →
+                </span>
+              </Link>
+              <Link
+                href="/pos/finance/lines"
+                className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+              >
+                <span className="text-xs text-overlay0 uppercase tracking-wide">
+                  Journal lines
+                </span>
+                <span className="text-sm font-semibold text-text">
+                  Double-entry detail →
+                </span>
+              </Link>
+              <Link
+                href="/reports/trial_balance.html"
+                className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-0.5 hover:brightness-95"
+              >
+                <span className="text-xs text-overlay0 uppercase tracking-wide">
+                  Trial balance
+                </span>
+                <span className="text-sm font-semibold text-text">
+                  Debits vs credits →
+                </span>
+              </Link>
+            </div>
+          </>
+        )}
+
+        {/* manager: chart + recent orders | counter: my shift + my orders */}
         {(ws.kind === 0 || ws.kind === 1) && (
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-2">
-            {ws.kind === 0 && (
-              <div className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-overlay0 uppercase tracking-wide">
-                    Net sales - last 7 days
-                  </span>
-                  <span className="text-xs font-semibold text-text">
-                    {ws.barsSum}
-                  </span>
-                </div>
-                <div className="flex items-end gap-1.5" style={{ height: 72 }}>
-                  {ws.bars.map((b, bi) => (
-                    <div
-                      key={bi}
-                      className="flex-1 bg-blue"
-                      style={{ height: `${b.pct}px` }}
-                      title={b.value}
-                    />
-                  ))}
-                </div>
-                <div className="flex gap-1.5">
-                  {ws.bars.map((b, bi) => (
-                    <span
-                      key={bi}
-                      className="flex-1 text-center text-xs text-overlay0"
-                    >
-                      {b.day}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
+            {ws.kind === 0 && <FinanceChart ws={ws} />}
             {ws.kind === 1 && (
               <div className="border border-surface0 bg-mantle px-2.5 py-2 flex flex-col gap-2">
                 <span className="text-xs text-overlay0 uppercase tracking-wide">
@@ -782,6 +1309,7 @@ export default async function DashboardPage() {
                 </a>
               </div>
               {ws.recent.length > 0 ? (
+                <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
                     <tr className="text-left text-xs text-overlay0 border-b border-surface0">
@@ -824,6 +1352,7 @@ export default async function DashboardPage() {
                     ))}
                   </tbody>
                 </table>
+                </div>
               ) : (
                 <span className="text-xs text-subtext0">No orders yet.</span>
               )}
@@ -851,7 +1380,8 @@ export default async function DashboardPage() {
               </div>
             </div>
             {ws.delivs.length > 0 ? (
-              <table className="w-full text-sm">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
                 <thead>
                   <tr className="text-left text-xs text-overlay0 border-b border-surface0">
                     <th className="py-1 pr-2 font-medium">
@@ -891,6 +1421,7 @@ export default async function DashboardPage() {
                   ))}
                 </tbody>
               </table>
+                </div>
             ) : (
               <span className="text-xs text-subtext0">
                 No deliveries assigned right now.
